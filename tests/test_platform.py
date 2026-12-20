@@ -457,6 +457,22 @@ class TestLiveMetricsAndIngestion(unittest.TestCase):
             self.assertFalse(nres["sent"])
             self.assertEqual(nres["triggered_count"], 1)
 
+        # Ensure HTML special chars (e.g. "S&P 500 <ETF>") are escaped for Telegram HTML parse_mode
+        captured = {}
+
+        def _fake_send(msg):
+            captured["text"] = msg
+            return {"sent": True}
+
+        with (
+            mock.patch.dict(os.environ, {"TELEGRAM_BOT_TOKEN": "tok", "TELEGRAM_CHAT_ID": "123"}),
+            mock.patch("src.notifier.send_telegram_message", side_effect=_fake_send),
+        ):
+            r = notify_triggered_alerts([{"triggered": True, "name": "S&P 500 <ETF>", "condition": "price_above", "threshold": 500, "current_value": 510}])
+            self.assertTrue(r["sent"])
+            self.assertIn("S&amp;P 500 &lt;ETF&gt;", captured["text"])
+            self.assertNotIn("<ETF>", captured["text"])
+
 
 class TestLiveFastAPIEndpoints(unittest.TestCase):
     @classmethod
@@ -608,6 +624,18 @@ class TestLiveFastAPIEndpoints(unittest.TestCase):
         s_tg, tg = _http_json(f"{self.base}/api/alerts/test-telegram", "POST")
         self.assertEqual(s_tg, 200)
         self.assertIn("configured", tg)
+
+        # Malformed quantitative payloads must return 400, never 500
+        for ep, bad in (
+            ("/api/portfolio/rebalance", {"holdings": [{"name": "A", "current_value_inr": "abc", "target_weight_pct": 100}]}),
+            ("/api/portfolio/stress-test", {"allocations": [{"name": "A", "allocated_inr": "abc"}]}),
+            ("/api/portfolio/tax-estimate", {"allocations": [{"name": "A", "allocated_inr": "abc"}]}),
+        ):
+            s_bad_p, _ = _http_json(f"{self.base}{ep}", "POST", bad)
+            self.assertEqual(s_bad_p, 400, f"{ep} should return 400 on bad payload")
+
+        # Registered user ID listing works for background alert dispatch
+        self.assertGreaterEqual(len(self.app.state.db.list_user_ids()), 1)
 
         # Check /api/metrics + security headers
         req = urllib.request.Request(f"{self.base}/api/metrics")

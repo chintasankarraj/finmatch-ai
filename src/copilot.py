@@ -42,7 +42,7 @@ def _format_context_row(o: Dict[str, Any]) -> str:
         f"- [{o['opportunity_id']}] {o['name']} | Market: {o.get('market')} | "
         f"Provider: {o.get('provider')} | Category: {o.get('category')} | "
         f"Price/NAV: {price_str} | Risk: {o.get('risk')} | 1Y CAGR: {c1} | 3Y CAGR: {c3} | "
-        f"Volatility: {vol} | Max DD: {dd} | Min Ticket: ₹{o.get('minimum_investment_inr'):,.0f} | "
+        f"Volatility: {vol} | Max DD: {dd} | Min Ticket: ₹{(o.get('minimum_investment_inr') or 0):,.0f} | "
         f"Source: {o.get('data_source')}"
     )
 

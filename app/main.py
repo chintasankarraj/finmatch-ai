@@ -128,10 +128,12 @@ def create_app(
         version="3.0.0",
     )
 
+    cors_env = os.getenv("FINMATCH_CORS_ORIGINS", "").strip()
+    cors_origins = [o.strip() for o in cors_env.split(",") if o.strip()] if cors_env else ["*"]
     app.add_middleware(
         CORSMiddleware,
-        allow_origins=["*"],
-        allow_credentials=True,
+        allow_origins=cors_origins,
+        allow_credentials=bool(cors_env and "*" not in cors_origins),
         allow_methods=["*"],
         allow_headers=["*"],
     )
@@ -143,7 +145,12 @@ def create_app(
     @app.middleware("http")
     async def security_and_rate_limit(request: Request, call_next):
         path = request.url.path
-        client_ip = request.client.host if request.client else "unknown"
+        xff = request.headers.get("X-Forwarded-For", "").strip()
+        client_ip = (
+            xff.split(",")[0].strip()
+            if xff
+            else (request.client.host if request.client else "unknown")
+        )
 
         for prefix, max_req, window in RATE_LIMITS:
             if path.startswith(prefix):
@@ -159,6 +166,11 @@ def create_app(
                             content={"detail": f"Rate limit exceeded ({max_req} req / {window}s). Please slow down."},
                         )
                     dq.append(now)
+                    # Periodically prune idle IP buckets to prevent unbounded memory growth
+                    if len(buckets) > 512:
+                        stale = [k for k, q in buckets.items() if not q or (now - q[-1]) > 120]
+                        for k in stale:
+                            buckets.pop(k, None)
                 break
 
         response = await call_next(request)
@@ -175,16 +187,23 @@ def create_app(
     )
 
     db.purge_legacy_mock_records()
-    if auto_sync_if_empty and not db.list_opportunities(include_meta=False):
-        try:
-            sync_live_catalog(db, purge_mock=True)
-        except Exception as exc:
-            print(f"[FinMatch AI] Initial live sync warning: {exc}")
+    needs_initial_sync = bool(auto_sync_if_empty and not db.list_opportunities(include_meta=False))
 
     engine = FinMatchSearchEngine(db)
     app.state.db = db
     app.state.engine = engine
     app.state.secret_key = secret_key
+
+    # Non-blocking initial sync so cloud health checks pass immediately on cold start
+    if needs_initial_sync:
+        def _initial_sync() -> None:
+            try:
+                sync_live_catalog(db, purge_mock=True)
+                engine.reload()
+            except Exception as exc:
+                print(f"[FinMatch AI] Initial live sync warning: {exc}")
+
+        threading.Thread(target=_initial_sync, daemon=True, name="finmatch-initial-sync").start()
 
     # Optional scheduled background refresh daemon
     auto_sync_hours = float(os.getenv("FINMATCH_AUTO_SYNC_HOURS", "6") or "6")
@@ -201,7 +220,10 @@ def create_app(
                 try:
                     sync_live_catalog(db, purge_mock=True)
                     engine.reload()
-                    notify_triggered_alerts(db.list_alerts(user_id="guest"))
+                    all_alerts = []
+                    for uid in ["guest", *db.list_user_ids()]:
+                        all_alerts.extend(db.list_alerts(user_id=uid))
+                    notify_triggered_alerts(all_alerts)
                 except Exception as exc:
                     print(f"[FinMatch AI] Background sync error: {exc}")
 
@@ -481,23 +503,32 @@ def create_app(
     # ------------------------------------------------------------------
     @app.post("/api/portfolio/tax-estimate")
     def portfolio_tax_estimate(req: TaxEstimateRequest) -> Dict[str, Any]:
-        return analyze_portfolio_tax_and_overlap(
-            allocations=req.allocations,
-            holding_months=req.holding_months,
-            income_slab_pct=req.income_slab_pct,
-        )
+        try:
+            return analyze_portfolio_tax_and_overlap(
+                allocations=req.allocations,
+                holding_months=req.holding_months,
+                income_slab_pct=req.income_slab_pct,
+            )
+        except (ValueError, TypeError) as exc:
+            raise HTTPException(status_code=400, detail=f"Invalid allocation payload: {exc}")
 
     @app.post("/api/portfolio/stress-test")
     def portfolio_stress_test(req: StressTestRequest) -> Dict[str, Any]:
-        return run_stress_test(allocations=req.allocations)
+        try:
+            return run_stress_test(allocations=req.allocations)
+        except (ValueError, TypeError) as exc:
+            raise HTTPException(status_code=400, detail=f"Invalid stress-test payload: {exc}")
 
     @app.post("/api/portfolio/rebalance")
     def portfolio_rebalance(req: RebalanceRequest) -> Dict[str, Any]:
-        return compute_rebalance_plan(
-            holdings=req.holdings,
-            new_cash_inr=req.new_cash_inr,
-            drift_threshold_pct=req.drift_threshold_pct,
-        )
+        try:
+            return compute_rebalance_plan(
+                holdings=req.holdings,
+                new_cash_inr=req.new_cash_inr,
+                drift_threshold_pct=req.drift_threshold_pct,
+            )
+        except (ValueError, TypeError) as exc:
+            raise HTTPException(status_code=400, detail=f"Invalid rebalance payload: {exc}")
 
     @app.get("/api/news")
     def instrument_news(q: str = Query(..., min_length=2, max_length=120)) -> Dict[str, Any]:

@@ -643,6 +643,11 @@ class FinMatchDB:
         with self._connect() as conn:
             return int(conn.execute("SELECT COUNT(*) FROM users").fetchone()[0])
 
+    def list_user_ids(self) -> List[str]:
+        with self._connect() as conn:
+            rows = conn.execute("SELECT id FROM users ORDER BY id").fetchall()
+        return [str(r["id"]) for r in rows]
+
     # ------------------------------------------------------------------
     # Saved Queries (Per-User Scoped)
     # ------------------------------------------------------------------

@@ -8,6 +8,7 @@ Gracefully no-ops otherwise. Zero Gemini tokens used.
 
 from __future__ import annotations
 
+import html
 import json
 import os
 import urllib.request
@@ -59,9 +60,12 @@ def notify_triggered_alerts(alerts: List[Dict[str, Any]]) -> Dict[str, Any]:
     lines = ["<b>FinMatch AI — Triggered Price Alerts</b>"]
     cond_lbl = {"price_above": "≥", "price_below": "≤", "drawdown_above": "Drawdown ≥"}
     for a in triggered[:10]:
-        sym = cond_lbl.get(a["condition"], a["condition"])
+        sym = html.escape(cond_lbl.get(a["condition"], str(a["condition"])))
         suffix = "%" if a["condition"] == "drawdown_above" else ""
+        safe_name = html.escape(str(a.get("name", "")))
+        safe_thr = html.escape(str(a.get("threshold", "")))
+        safe_cur = html.escape(str(a.get("current_value", "")))
         lines.append(
-            f"• <b>{a['name']}</b>: {sym} {a['threshold']}{suffix} (Current: {a.get('current_value')}{suffix})"
+            f"• <b>{safe_name}</b>: {sym} {safe_thr}{suffix} (Current: {safe_cur}{suffix})"
         )
     return send_telegram_message("\n".join(lines))

@@ -1450,9 +1450,11 @@
           </div>`).join("") + `</div>`;
       $$("[data-al-del]").forEach((b) =>
         b.addEventListener("click", async () => {
-          await api(`/api/alerts/${b.dataset.alDel}`, { method: "DELETE" });
-          refreshHealth();
-          loadWatchlistView();
+          try {
+            await api(`/api/alerts/${b.dataset.alDel}`, { method: "DELETE" });
+            refreshHealth();
+            loadWatchlistView();
+          } catch (err) { toast(`Delete alert error: ${err.message}`); }
         })
       );
     }
@@ -1716,9 +1718,11 @@
           </div>`).join("") + `</div>`;
       $$("[data-del-goal]").forEach((b) =>
         b.addEventListener("click", async () => {
-          await api(`/api/goals/${b.dataset.delGoal}`, { method: "DELETE" });
-          toast("Goal removed");
-          loadSavedGoals();
+          try {
+            await api(`/api/goals/${b.dataset.delGoal}`, { method: "DELETE" });
+            toast("Goal removed");
+            loadSavedGoals();
+          } catch (err) { toast(`Delete goal error: ${err.message}`); }
         })
       );
     } catch { /* silent */ }
