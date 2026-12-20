@@ -438,7 +438,59 @@
       $$("[data-ticker-open]").forEach((btn) =>
         btn.addEventListener("click", () => inspectOpportunity(btn.dataset.tickerOpen))
       );
+      renderMarketPulseStrip(items);
     } catch { /* silent */ }
+  }
+
+  function renderMarketPulseStrip(items) {
+    const strip = $("#marketPulseStrip");
+    if (!strip || !items || !items.length) return;
+    const findById = (id) => items.find((o) => o.opportunity_id === id);
+    const picks = [
+      { label: "Nifty 50 ETF", item: findById("Y-NIFTYBEES_NS") },
+      { label: "Gold BeES", item: findById("Y-GOLDBEES_NS") },
+      { label: "S&P 500 (US)", item: findById("Y-SPY") },
+    ].filter((p) => p.item);
+
+    // Fallback to top performers if curated IDs aren't present
+    while (picks.length < 3 && items[picks.length]) {
+      const candidate = items[picks.length];
+      if (!picks.some((p) => p.item.opportunity_id === candidate.opportunity_id)) {
+        picks.push({ label: candidate.name.split(" - ")[0].slice(0, 16), item: candidate });
+      }
+    }
+
+    const tiles = picks.map(({ label, item }) => {
+      const c = item.cagr_1y_pct;
+      const cls = c == null ? "muted" : c >= 0 ? "cagr-pos" : "cagr-neg";
+      const chg = c == null ? "Live" : `${c >= 0 ? "▲" : "▼"} ${Math.abs(c).toFixed(1)}% (1Y)`;
+      return `
+        <button type="button" class="pulse-tile" data-pulse-open="${esc(item.opportunity_id)}">
+          <div style="min-width:0">
+            <div class="pt-kicker">${esc(label)}</div>
+            <div class="pt-val">${fmtPricePlain(item)}</div>
+            <div class="pt-chg ${cls}">${chg}</div>
+          </div>
+          <div class="pt-spark">${renderAreaSparkline(item.sparkline, 66, 28, true)}</div>
+        </button>`;
+    });
+
+    // 4th tile: Live USD/INR FX & Catalog count
+    tiles.push(`
+      <button type="button" class="pulse-tile" id="pulseMarketsBtn">
+        <div style="min-width:0">
+          <div class="pt-kicker">USD / INR · Live FX</div>
+          <div class="pt-val">₹${Number(state.fxRate || 85).toFixed(2)}</div>
+          <div class="pt-chg" style="color:var(--blue)">${items.length} live instruments →</div>
+        </div>
+        <div class="pt-spark" style="font-size:1.3rem;opacity:0.75">🌐</div>
+      </button>`);
+
+    strip.innerHTML = tiles.join("");
+    $$("[data-pulse-open]").forEach((btn) =>
+      btn.addEventListener("click", () => inspectOpportunity(btn.dataset.pulseOpen))
+    );
+    $("#pulseMarketsBtn")?.addEventListener("click", () => switchView("catalog"));
   }
 
   // Live Sync Button
@@ -609,6 +661,8 @@
       if (metaEl) metaEl.textContent = `${h.catalog_size} live · ${h.providers} providers`;
       const syncShort = h.last_synced_at ? h.last_synced_at.replace("T", " ").slice(0, 16) + " UTC" : "Not synced yet";
       $("#healthStatus").textContent = `${h.catalog_size} live · FX ₹${state.fxRate} · Synced ${syncShort}`;
+      const fNote = $("#footerSyncNote");
+      if (fNote) fNote.textContent = `Synced ${syncShort} · Informational only, never guaranteed`;
     } catch {
       $("#healthStatus").textContent = "API Disconnected";
     }
@@ -770,7 +824,7 @@
     const c1Class = c1 == null ? "" : c1 >= 0 ? "cagr-pos" : "cagr-neg";
 
     return `
-      <article class="opp-card ${isDiagnostic ? "diagnostic" : rankIdx === 1 ? "rank-top" : ""}">
+      <article class="opp-card ${isDiagnostic ? "diagnostic" : rankIdx === 1 ? "rank-top" : ""}" style="--i:${Math.min(Math.max(rankIdx - 1, 0), 8)}">
         <div class="opp-head">
           <div style="min-width:0">
             <div class="opp-meta-top">
@@ -2085,6 +2139,32 @@
   if ("serviceWorker" in navigator) {
     navigator.serviceWorker.register("/static/sw.js").catch(() => {});
   }
+
+  // Cursor-tracking glass spotlight sheen on instrument cards (delegated, zero layout thrash)
+  document.addEventListener("pointermove", (e) => {
+    const card = e.target.closest?.(".opp-card");
+    if (!card) return;
+    const r = card.getBoundingClientRect();
+    card.style.setProperty("--mx", `${(e.clientX - r.left).toFixed(0)}px`);
+    card.style.setProperty("--my", `${(e.clientY - r.top).toFixed(0)}px`);
+  }, { passive: true });
+
+  // Power-user keyboard shortcuts: "/" focuses search, "Escape" closes overlays
+  document.addEventListener("keydown", (e) => {
+    const tag = (document.activeElement?.tagName || "").toLowerCase();
+    const typing = tag === "input" || tag === "textarea" || tag === "select";
+    if (e.key === "/" && !typing && !e.ctrlKey && !e.metaKey && !e.altKey) {
+      e.preventDefault();
+      if (state.view !== "search") switchView("search");
+      $("#queryInput")?.focus();
+      $("#queryInput")?.select();
+    } else if (e.key === "Escape") {
+      $("#docModal")?.classList.add("hidden");
+      $("#authBackdrop")?.classList.add("hidden");
+      $("#cmdBackdrop")?.classList.add("hidden");
+      $("#copilotDrawer")?.classList.add("hidden");
+    }
+  });
 
   // Boot
   checkSession().then(() => {

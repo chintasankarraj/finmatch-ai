@@ -24,7 +24,13 @@
   <header class="topnav">
     <div class="topnav-inner">
       <div class="brand" id="brandHome" role="button" tabindex="0">
-        <div class="brand-mark">FM</div>
+        <div class="brand-mark" aria-hidden="true">
+          <svg viewBox="0 0 28 28" width="20" height="20" fill="none">
+            <path d="M5 19.5L10.5 13.5L14.5 16.5L22.5 7.5" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/>
+            <path d="M17.5 7.5H22.5V12.5" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/>
+            <circle cx="5" cy="19.5" r="2" fill="currentColor"/>
+          </svg>
+        </div>
         <div>
           <div class="brand-title">FinMatch AI</div>
           <div class="brand-tag">Wealth Intelligence</div>
@@ -87,6 +93,7 @@
               placeholder="e.g. I have ₹1 lakh, moderate risk, for 2 to 3 years…"
               autocomplete="off"
             />
+            <kbd class="kbd-hint" title="Press / to focus search">/</kbd>
             <button type="submit" class="btn-primary" id="searchBtn">Analyze &amp; Rank</button>
           </form>
 
@@ -142,6 +149,7 @@
         </div>
 
         <div id="savedQueriesBar" class="saved-strip hidden"></div>
+        <div id="marketPulseStrip" class="pulse-bento" aria-label="Live Market Pulse"></div>
       </div>
 
       <!-- Editable Constraint Bar -->
@@ -753,6 +761,22 @@
       </div>
     </section>
   </main>
+
+  <!-- Minimal Institutional Footer -->
+  <footer class="app-footer no-print">
+    <div class="footer-inner">
+      <div class="footer-brand">
+        <span class="pulse-dot"></span>
+        <span><strong>FinMatch AI</strong> · Live feeds via AMFI India &amp; Yahoo Finance</span>
+      </div>
+      <div class="footer-keys">
+        <span><kbd>/</kbd> Search</span>
+        <span><kbd>⌘K</kbd> Jump</span>
+        <span><kbd>Esc</kbd> Close</span>
+      </div>
+      <div class="footer-note" id="footerSyncNote">Informational research only · Never guaranteed returns</div>
+    </div>
+  </footer>
 
   <!-- Detail Modal -->
   <div class="modal-backdrop hidden" id="docModal">
