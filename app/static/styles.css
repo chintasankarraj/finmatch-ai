@@ -1953,6 +1953,51 @@ body::before {
   border-color: rgba(15, 23, 42, 0.14);
 }
 
+/* 10/10 Micro-craft: clear button, human source pill, strict tabular alignment */
+.search-clear {
+  width: 24px;
+  height: 24px;
+  border-radius: 999px;
+  border: none;
+  background: var(--surface-sub);
+  color: var(--text-muted);
+  font-size: 0.95rem;
+  line-height: 1;
+  display: inline-grid;
+  place-items: center;
+  cursor: pointer;
+  flex-shrink: 0;
+  transition: background 0.14s ease, color 0.14s ease;
+}
+.search-clear:hover {
+  background: var(--surface-hover);
+  color: var(--text);
+}
+.source-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 0.72rem;
+  font-weight: 500;
+  color: var(--text-muted);
+  letter-spacing: 0.01em;
+}
+.source-pill::before {
+  content: '';
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: var(--accent);
+  opacity: 0.75;
+}
+.price-big, .val, .pt-val, .score-ring-val, .k-val, .goal-sip-big, .sc-sip {
+  font-variant-numeric: tabular-nums;
+}
+.opp-actions .btn-ghost.btn-sm {
+  padding: 5px 10px;
+  font-size: 0.75rem;
+}
+
 /* Responsive tweak for Tools menu on narrow screens */
 @media (max-width: 1120px) {
   .nav-pills { overflow: visible; flex-wrap: wrap; }

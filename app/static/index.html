@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>FinMatch AI — Real-Time Wealth Discovery &amp; Portfolio Engine</title>
-  <meta name="theme-color" content="#00e5a0" />
+  <meta name="theme-color" content="#090a0d" />
   <link rel="manifest" href="/static/manifest.json" />
   <link rel="icon" type="image/svg+xml" href="/static/icon.svg" />
   <link rel="stylesheet" href="/static/styles.css" />
@@ -101,6 +101,7 @@
               placeholder="e.g. I have ₹1 lakh, moderate risk, for 2 to 3 years…"
               autocomplete="off"
             />
+            <button type="button" class="search-clear hidden" id="searchClearBtn" title="Clear search" aria-label="Clear search">×</button>
             <kbd class="kbd-hint" title="Press / to focus search">/</kbd>
             <button type="submit" class="btn-primary" id="searchBtn">Analyze &amp; Rank</button>
           </form>
@@ -152,8 +153,8 @@
           <button class="chip" data-query="I have ₹1 lakh, moderate risk, around 2 to 3 years.">Moderate Balanced</button>
           <button class="chip" data-query="I can invest ₹2 lakh, high risk is acceptable, for 3 to 5 years.">High-Growth Equity</button>
           <button class="chip" data-query="Show me gold ETF options for ₹50,000.">Gold ETFs</button>
-          <button class="chip chip-warn" data-query="Find a fund with guaranteed 15% return from Zenith AMC.">Guardrail: Guaranteed</button>
-          <button class="chip chip-warn" data-query="Show me options from Atlantis Capital with 20% guaranteed return.">Guardrail: Unknown</button>
+          <button class="chip" data-query="ELSS tax saving mutual funds for 3 to 5 years.">Tax-Saving ELSS</button>
+          <button class="chip" data-query="US tech stocks and AI ETFs like QQQ or Nvidia.">US Tech &amp; AI</button>
         </div>
 
         <div id="savedQueriesBar" class="saved-strip hidden"></div>

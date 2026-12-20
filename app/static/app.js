@@ -28,6 +28,19 @@
     uploaded: ["Uploaded Doc", "badge-neutral"],
   };
 
+  const SOURCE_LABELS = {
+    yahoo_finance: "Yahoo Finance",
+    yahoo_api: "Yahoo Finance",
+    amfi_mfapi: "AMFI India",
+    amfi_api: "AMFI India",
+    document_upload: "PDF / Factsheet",
+    live: "Live Feed",
+    manual: "Custom",
+  };
+  function fmtSource(raw) {
+    return SOURCE_LABELS[String(raw || "").toLowerCase()] || String(raw || "Live Feed");
+  }
+
   const INGEST_SAMPLES = {
     fd: {
       name: "bank_fd_offer.md",
@@ -772,8 +785,12 @@
     runSearch(q);
   });
 
+  function syncSearchClear() {
+    $("#searchClearBtn")?.classList.toggle("hidden", !($("#queryInput")?.value || "").length);
+  }
   async function runSearch(q) {
     state.query = q;
+    syncSearchClear();
     $("#searchBtn").textContent = "Ranking…";
     $("#searchBtn").disabled = true;
     // Show subtle skeleton shimmer on initial load
@@ -891,7 +908,7 @@
         </details>
 
         <div class="opp-footer">
-          <span class="muted small mono">${esc(item.data_source || item.source_format)}</span>
+          <span class="source-pill">${esc(fmtSource(item.data_source || item.source_format))}</span>
           <div class="opp-actions">
             <button class="btn-ghost btn-sm" data-inspect="${esc(item.opportunity_id)}">Chart &amp; Info</button>
             <button class="btn-ghost btn-sm" data-watch="${esc(item.opportunity_id)}" title="Add to Watchlist">☆ Watch</button>
@@ -2205,6 +2222,16 @@
     }
   });
 
+  // Search clear (×) button listener
+  $("#queryInput")?.addEventListener("input", syncSearchClear);
+  $("#searchClearBtn")?.addEventListener("click", () => {
+    const inp = $("#queryInput");
+    if (!inp) return;
+    inp.value = "";
+    syncSearchClear();
+    inp.focus();
+  });
+
   // Boot
   checkSession().then(() => {
     refreshHealth();
@@ -2213,5 +2240,6 @@
   loadTickerTape();
   const initialQ = "I have ₹1 lakh, moderate risk, around 2 to 3 years.";
   $("#queryInput").value = initialQ;
+  syncSearchClear();
   runSearch(initialQ);
 })();

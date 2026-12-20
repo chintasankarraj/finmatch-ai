@@ -4,8 +4,8 @@
   "description": "Real-time financial discovery, backtesting, goal planning, tax analysis, and grounded AI advisor.",
   "start_url": "/",
   "display": "standalone",
-  "background_color": "#05080d",
-  "theme_color": "#00e5a0",
+  "background_color": "#090a0d",
+  "theme_color": "#090a0d",
   "icons": [
     {
       "src": "/static/icon.svg",
