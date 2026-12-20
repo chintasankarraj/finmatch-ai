@@ -1,0 +1,19 @@
+# Python caches
+__pycache__/
+*.py[cod]
+*$py.class
+*.egg-info/
+.pytest_cache/
+.venv/
+venv/
+
+# Local SQLite database & secret artifacts
+outputs/*.db
+outputs/*.db-wal
+outputs/*.db-shm
+outputs/.secret_key
+
+# Environment / OS files
+.env
+.DS_Store
+Thumbs.db

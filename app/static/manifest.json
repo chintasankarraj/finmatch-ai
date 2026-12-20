@@ -1,0 +1,17 @@
+{
+  "name": "FinMatch AI — Wealth Discovery & Portfolio Engine",
+  "short_name": "FinMatch AI",
+  "description": "Real-time financial discovery, backtesting, goal planning, tax analysis, and grounded AI advisor.",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#05080d",
+  "theme_color": "#00e5a0",
+  "icons": [
+    {
+      "src": "/static/icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}

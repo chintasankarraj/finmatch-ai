@@ -1,0 +1,25 @@
+services:
+  - type: web
+    name: finmatch-ai
+    runtime: docker
+    plan: free
+    region: singapore
+    healthCheckPath: /api/health
+    autoDeploy: true
+    envVars:
+      - key: FINMATCH_SECRET_KEY
+        generateValue: true
+      - key: FINMATCH_AUTO_SYNC_HOURS
+        value: "6"
+      - key: FINMATCH_DB_PATH
+        value: /data/finmatch.db
+      - key: GEMINI_API_KEY
+        sync: false
+      - key: TELEGRAM_BOT_TOKEN
+        sync: false
+      - key: TELEGRAM_CHAT_ID
+        sync: false
+    disk:
+      name: finmatch-data
+      mountPath: /data
+      sizeGB: 1

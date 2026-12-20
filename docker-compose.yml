@@ -1,0 +1,12 @@
+services:
+  finmatch-ai:
+    build: .
+    container_name: finmatch-ai
+    ports:
+      - "8000:8000"
+    volumes:
+      - finmatch_data:/app/outputs
+    restart: unless-stopped
+
+volumes:
+  finmatch_data:

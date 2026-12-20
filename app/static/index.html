@@ -1,0 +1,858 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>FinMatch AI — Real-Time Wealth Discovery &amp; Portfolio Engine</title>
+  <meta name="theme-color" content="#00e5a0" />
+  <link rel="manifest" href="/static/manifest.json" />
+  <link rel="icon" type="image/svg+xml" href="/static/icon.svg" />
+  <link rel="stylesheet" href="/static/styles.css" />
+</head>
+<body>
+  <!-- Live Scrolling Market Ticker Tape -->
+  <div class="ticker-bar" aria-label="Live Market Ticker">
+    <div class="ticker-label"><span class="pulse-dot"></span> LIVE</div>
+    <div class="ticker-viewport">
+      <div class="ticker-track" id="tickerTrack">
+        <span class="ticker-item">Syncing live AMFI &amp; Yahoo Finance feeds…</span>
+      </div>
+    </div>
+  </div>
+
+  <!-- Floating Glass Top Navigation -->
+  <header class="topnav">
+    <div class="topnav-inner">
+      <div class="brand" id="brandHome" role="button" tabindex="0">
+        <div class="brand-mark">FM</div>
+        <div>
+          <div class="brand-title">FinMatch AI</div>
+          <div class="brand-tag">Wealth Intelligence</div>
+        </div>
+      </div>
+
+      <nav class="nav-pills" id="navList">
+        <button class="nav-item active" data-view="search">Search</button>
+        <button class="nav-item" data-view="catalog">
+          Markets <span class="nav-badge" id="navCatalogCount">0</span>
+        </button>
+        <button class="nav-item" data-view="compare">
+          Compare <span class="nav-badge accent" id="navCompareCount">0</span>
+        </button>
+        <button class="nav-item" data-view="watchlist">
+          Watchlist <span class="nav-badge" id="navWatchCount">0</span>
+        </button>
+        <button class="nav-item" data-view="portfolio">Portfolio</button>
+        <button class="nav-item" data-view="goals">Goals</button>
+        <button class="nav-item" data-view="backtest">Backtest</button>
+        <button class="nav-item" data-view="profiler">Risk Quiz</button>
+        <button class="nav-item" data-view="ingest">Upload PDF</button>
+        <button class="nav-item" data-view="analytics">Analytics</button>
+      </nav>
+
+      <div class="nav-actions">
+        <button class="fx-pill fx-toggle" id="currencyToggle" title="Toggle display currency (uses live USD/INR FX)">₹ INR</button>
+        <button class="btn-ghost btn-sm cmd-trigger" id="cmdPaletteBtn" title="Quick jump &amp; search (Ctrl+K)">⌘K</button>
+        <button class="btn-primary btn-sm" id="syncLiveBtn" title="Refresh all live market prices and NAVs">↻ Sync</button>
+        <button class="btn-ghost btn-sm" id="authNavBtn" title="Sign in for personal Watchlist, Alerts &amp; Saved Queries">Sign In</button>
+        <button class="icon-btn" id="themeToggle" title="Switch Dark / Light Theme">◐</button>
+      </div>
+    </div>
+  </header>
+
+  <!-- Main Workspace -->
+  <main class="main-content">
+
+    <!-- ================= VIEW 1: LIVE SEARCH ================= -->
+    <section class="view active" id="view-search">
+      <div class="hero-block">
+        <div class="hero-eyebrow">
+          <span class="pulse-dot"></span>
+          <span id="healthStatus">Connected to live AMFI &amp; Yahoo Finance feeds</span>
+        </div>
+        <h1 class="hero-heading">
+          Discover investments built for <span class="grad">your exact goals.</span>
+        </h1>
+        <p class="hero-lead">
+          Ask in plain English across live Indian mutual funds, NSE ETFs, US stocks &amp; ETFs, and uploaded PDF factsheets — ranked with transparent math and strict fiduciary guardrails.
+        </p>
+
+        <div class="search-shell">
+          <form id="searchForm" class="search-form">
+            <span class="search-icon">⌕</span>
+            <input
+              type="text"
+              id="queryInput"
+              class="search-input"
+              placeholder="e.g. I have ₹1 lakh, moderate risk, for 2 to 3 years…"
+              autocomplete="off"
+            />
+            <button type="submit" class="btn-primary" id="searchBtn">Analyze &amp; Rank</button>
+          </form>
+
+          <div class="search-controls-row">
+            <div class="segmented" id="marketSelector">
+              <button type="button" class="seg-btn active" data-market="all">All Markets</button>
+              <button type="button" class="seg-btn" data-market="india_mf">India MF</button>
+              <button type="button" class="seg-btn" data-market="india_etf">India ETF</button>
+              <button type="button" class="seg-btn" data-market="global_us">Global / US</button>
+              <button type="button" class="seg-btn" data-market="uploaded">PDF Docs</button>
+            </div>
+            <div style="display:flex;gap:8px;align-items:center">
+              <button type="button" class="btn-ghost btn-sm" id="toggleWeightsBtn">⚙ Tune Weights</button>
+              <button type="button" class="btn-ghost btn-sm" id="saveQueryBtn">★ Save</button>
+            </div>
+          </div>
+
+          <!-- Collapsible Weight Drawer -->
+          <div class="weights-drawer hidden" id="weightsDrawer">
+            <div style="margin-bottom:14px;display:flex;align-items:center;gap:10px;flex-wrap:wrap">
+              <span class="chips-label">Retrieval Engine:</span>
+              <div class="segmented" id="modeSelector">
+                <button type="button" class="seg-btn active" data-mode="hybrid">Hybrid (BM25F + TF-IDF)</button>
+                <button type="button" class="seg-btn" data-mode="bm25">BM25F</button>
+                <button type="button" class="seg-btn" data-mode="tfidf">TF-IDF</button>
+              </div>
+            </div>
+            <div class="drawer-grid">
+              <div><label class="slider-label">Budget Fit <span id="wBudgetVal">25%</span></label><input type="range" min="0" max="50" value="25" id="wBudget" class="slider" /></div>
+              <div><label class="slider-label">Risk Proximity <span id="wRiskVal">20%</span></label><input type="range" min="0" max="50" value="20" id="wRisk" class="slider" /></div>
+              <div><label class="slider-label">Tenure Overlap <span id="wTenureVal">20%</span></label><input type="range" min="0" max="50" value="20" id="wTenure" class="slider" /></div>
+              <div><label class="slider-label">Return Target <span id="wReturnVal">15%</span></label><input type="range" min="0" max="50" value="15" id="wReturn" class="slider" /></div>
+              <div><label class="slider-label">Lexical Match <span id="wLexicalVal">10%</span></label><input type="range" min="0" max="50" value="10" id="wLexical" class="slider" /></div>
+              <div><label class="slider-label">Provider / Cat <span id="wPCVal">10%</span></label><input type="range" min="0" max="50" value="10" id="wPC" class="slider" /></div>
+              <div><label class="slider-label">Budget Stretch <span id="stretchVal">1.5x</span></label><input type="range" min="1.0" max="2.5" step="0.1" value="1.5" id="stretchSlider" class="slider" /></div>
+              <div><label class="slider-label">Top-K Results <span id="topKVal">6</span></label><input type="range" min="1" max="15" step="1" value="6" id="topKSlider" class="slider" /></div>
+            </div>
+            <div class="drawer-actions">
+              <button type="button" class="btn-ghost btn-sm" id="resetWeightsBtn">Reset Default</button>
+              <button type="button" class="btn-primary btn-sm" id="applyWeightsBtn">Apply &amp; Re-Rank</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="sample-chips">
+          <span class="chips-label">Try:</span>
+          <button class="chip" data-query="I have ₹50,000 and want low risk liquid or treasury funds for 6 months.">Low-Risk Liquid</button>
+          <button class="chip" data-query="I have ₹1 lakh, moderate risk, around 2 to 3 years.">Moderate Balanced</button>
+          <button class="chip" data-query="I can invest ₹2 lakh, high risk is acceptable, for 3 to 5 years.">High-Growth Equity</button>
+          <button class="chip" data-query="Show me gold ETF options for ₹50,000.">Gold ETFs</button>
+          <button class="chip chip-warn" data-query="Find a fund with guaranteed 15% return from Zenith AMC.">Guardrail: Guaranteed</button>
+          <button class="chip chip-warn" data-query="Show me options from Atlantis Capital with 20% guaranteed return.">Guardrail: Unknown</button>
+        </div>
+
+        <div id="savedQueriesBar" class="saved-strip hidden"></div>
+      </div>
+
+      <!-- Editable Constraint Bar -->
+      <div id="parsedConstraintsPanel" class="constraint-bar hidden">
+        <div class="constraint-chips" id="constraintChips"></div>
+        <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
+          <select id="searchSort" class="select select-sm" title="Sort live results">
+            <option value="fit">Sort: Fit Score</option>
+            <option value="cagr1y">Sort: 1Y CAGR ↓</option>
+            <option value="cagr3y">Sort: 3Y CAGR ↓</option>
+            <option value="vol">Sort: Lowest Risk</option>
+            <option value="ratio">Sort: Return/Vol ↓</option>
+            <option value="ticket">Sort: Lowest Ticket</option>
+          </select>
+          <span class="meta-chip" id="queryLatencyChip">0 ms</span>
+        </div>
+      </div>
+
+      <div id="guardrailPanel" class="hidden"></div>
+      <div id="resultsContainer" class="results-list"></div>
+      <div id="diagnosticsPanel" class="hidden"></div>
+
+      <div class="disclaimer-bar" id="searchDisclaimer">
+        Live prices/NAVs sourced from AMFI India (api.mfapi.in) and Yahoo Finance. Trailing 1Y/3Y CAGRs reflect historical performance — never guaranteed future returns. Informational screening only, not SEBI/SEC-registered investment advice.
+      </div>
+    </section>
+
+    <!-- ================= VIEW 2: MARKETS & ADD LIVE ================= -->
+    <section class="view" id="view-catalog">
+      <div class="section-head">
+        <div>
+          <div class="section-kicker">Real-Time Screener</div>
+          <h2 class="section-title">Markets &amp; Add Live Instruments</h2>
+          <p class="section-sub">Search thousands of live Indian mutual funds or fetch any global stock/ETF ticker on demand.</p>
+        </div>
+        <span class="meta-chip" id="topCatalogMeta">0 live instruments</span>
+      </div>
+
+      <div class="two-col equal" style="margin-bottom:18px">
+        <div class="card" style="margin-bottom:0">
+          <h3>+ Add Live Indian Mutual Fund (AMFI)</h3>
+          <form id="mfSearchForm" class="search-form" style="gap:8px;margin-bottom:8px">
+            <input type="text" id="mfSearchInput" class="input" style="flex:1" placeholder="e.g. Quant Small Cap, Mirae Asset, Axis Bluechip…" />
+            <button type="submit" class="btn-primary btn-sm">Search</button>
+          </form>
+          <div id="mfSearchResults" class="mini-results"></div>
+        </div>
+
+        <div class="card" style="margin-bottom:0">
+          <h3>+ Add Live Stock or ETF (Yahoo Finance)</h3>
+          <form id="tickerAddForm" class="search-form" style="gap:8px;margin-bottom:8px">
+            <input type="text" id="tickerInput" class="input" style="flex:1" placeholder="e.g. TSLA, VOO, SCHD, TCS.NS, INFY.NS" />
+            <button type="submit" class="btn-primary btn-sm" id="tickerAddBtn">Fetch &amp; Add</button>
+          </form>
+          <div class="sample-chips" style="justify-content:flex-start;margin-top:8px">
+            <span class="chips-label">Quick add:</span>
+            <button type="button" class="chip" data-quick-ticker="VOO">VOO</button>
+            <button type="button" class="chip" data-quick-ticker="SCHD">SCHD</button>
+            <button type="button" class="chip" data-quick-ticker="TCS.NS">TCS.NS</button>
+            <button type="button" class="chip" data-quick-ticker="INFY.NS">INFY.NS</button>
+            <button type="button" class="chip" data-quick-ticker="TSLA">TSLA</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="card filter-bar">
+        <input type="text" id="catSearch" class="input" placeholder="Filter live catalog by name, ticker, AMC, category…" />
+        <select id="catMarket" class="select">
+          <option value="all">All Markets</option>
+          <option value="india_mf">India Mutual Funds</option>
+          <option value="india_etf">India ETFs &amp; Stocks</option>
+          <option value="global_us">Global / US Market</option>
+          <option value="uploaded">Uploaded Docs</option>
+        </select>
+        <select id="catRisk" class="select"><option value="">All Risk Tiers</option></select>
+        <select id="catCategory" class="select"><option value="">All Categories</option></select>
+        <select id="catSort" class="select">
+          <option value="default">Sort: Default</option>
+          <option value="cagr1y">1Y CAGR ↓</option>
+          <option value="cagr3y">3Y CAGR ↓</option>
+          <option value="vol">Lowest Volatility</option>
+          <option value="ratio">Return / Vol ↓</option>
+        </select>
+        <button class="btn-ghost btn-sm" id="catExportCsvBtn">↓ CSV</button>
+        <button class="btn-ghost btn-sm" id="catClearBtn">Clear</button>
+      </div>
+
+      <div class="card table-card">
+        <div class="table-scroll">
+          <table class="data-table">
+            <thead>
+              <tr>
+                <th>Cmp</th>
+                <th>Market</th>
+                <th>Instrument</th>
+                <th>Live Price / NAV</th>
+                <th>1Y Trend</th>
+                <th>1Y CAGR</th>
+                <th>3Y CAGR</th>
+                <th>Volatility</th>
+                <th>Risk</th>
+                <th></th>
+                <th></th>
+              </tr>
+            </thead>
+            <tbody id="catalogTableBody"></tbody>
+          </table>
+        </div>
+      </div>
+
+      <!-- India FD, RBI T-Bill & Live Liquid Fund Post-Tax Comparison -->
+      <div class="card" style="margin-top:22px">
+        <div class="panel-header">
+          <div>
+            <h3 style="margin:0">Safe Income &amp; Cash Comparison: Bank FDs · RBI T-Bills · Live Liquid Funds</h3>
+            <p class="muted small" style="margin:2px 0 0">Compare post-tax effective yield across your marginal income tax slab.</p>
+          </div>
+          <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
+            <label class="muted small">Amount (₹): <input type="number" id="fiAmount" class="input mono" value="100000" min="1000" step="10000" style="width:110px;padding:5px 8px" /></label>
+            <label class="muted small">Tax Slab: <select id="fiSlab" class="select select-sm">
+              <option value="0">0%</option>
+              <option value="5">5%</option>
+              <option value="10">10%</option>
+              <option value="15">15%</option>
+              <option value="20" selected>20%</option>
+              <option value="30">30%</option>
+            </select></label>
+          </div>
+        </div>
+        <div class="table-scroll">
+          <table class="data-table compact">
+            <thead><tr><th>Instrument</th><th>Type</th><th>Tenure</th><th>Pre-Tax Rate</th><th>Post-Tax Rate</th><th>Net / Year</th><th>Status</th></tr></thead>
+            <tbody id="fixedIncomeBody"></tbody>
+          </table>
+        </div>
+        <div class="disclaimer-bar" id="fiDisclaimer" style="margin-top:12px"></div>
+      </div>
+    </section>
+
+    <!-- ================= VIEW 3: COMPARE ================= -->
+    <section class="view" id="view-compare">
+      <div class="section-head">
+        <div>
+          <div class="section-kicker">Head-to-Head</div>
+          <h2 class="section-title">Side-by-Side Comparison</h2>
+          <p class="section-sub">Compare up to 4 live instruments across return, volatility, drawdown, minimum ticket, and risk tier.</p>
+        </div>
+      </div>
+      <div class="card" id="compareContent">
+        <div class="empty-state">
+          <h3>Select 2 to 4 instruments to compare</h3>
+          <p class="muted">Click <strong>⇄ Compare</strong> on any card in Search or Markets.</p>
+        </div>
+      </div>
+    </section>
+
+    <!-- ================= VIEW: WATCHLIST & ALERTS ================= -->
+    <section class="view" id="view-watchlist">
+      <div class="section-head">
+        <div>
+          <div class="section-kicker">Portfolio Tracker</div>
+          <h2 class="section-title">Watchlist &amp; Price Alerts</h2>
+          <p class="section-sub">Track pinned live funds/stocks against your entry price, and set real-time target price or drawdown alerts.</p>
+        </div>
+        <span class="meta-chip" id="alertStatusChip">0 triggered alerts</span>
+      </div>
+
+      <div class="card">
+        <div class="panel-header">
+          <h3>Pinned Instruments</h3>
+          <button type="button" class="btn-ghost btn-sm" id="wlRefreshBtn">↻ Refresh Live</button>
+        </div>
+        <div id="watchlistContainer">
+          <div class="empty-state">
+            <h3>Your watchlist is empty</h3>
+            <p class="muted">Click <strong>☆ Watch</strong> on any card in Search or Markets to pin instruments and track live P&amp;L.</p>
+          </div>
+        </div>
+      </div>
+
+      <div class="two-col" style="margin-top:18px">
+        <div class="card">
+          <h3>Create Price / Drawdown Alert</h3>
+          <form id="alertForm" class="stack-form">
+            <label class="field">
+              <span>Live Instrument</span>
+              <select id="alInstrument" class="select" required></select>
+            </label>
+            <label class="field">
+              <span>Condition</span>
+              <select id="alCondition" class="select">
+                <option value="price_above">Price / NAV ≥ Threshold</option>
+                <option value="price_below">Price / NAV ≤ Threshold</option>
+                <option value="drawdown_above">1Y Max Drawdown ≥ Threshold (%)</option>
+              </select>
+            </label>
+            <label class="field">
+              <span>Threshold Value</span>
+              <input type="number" id="alThreshold" class="input mono" step="0.01" min="0.01" placeholder="e.g. 300 or 10" required />
+            </label>
+            <label class="field">
+              <span>Note (optional)</span>
+              <input type="text" id="alNote" class="input" placeholder="e.g. Buy dip target" />
+            </label>
+            <button type="submit" class="btn-primary">Create Live Alert</button>
+          </form>
+        </div>
+
+        <div class="card">
+          <div class="panel-header">
+            <h3 style="margin:0">Active Alerts</h3>
+            <button type="button" class="btn-ghost btn-sm" id="testTelegramBtn" title="Test Telegram bot push notification">✈ Test Telegram</button>
+          </div>
+          <div id="alertsList">
+            <div class="empty-state"><p class="muted small">No alerts configured yet.</p></div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Zero-Token Holdings CSV Audit & Tax-Loss Harvesting -->
+      <div class="card" style="margin-top:18px">
+        <div class="panel-header">
+          <div>
+            <h3 style="margin:0">Existing Holdings Audit &amp; Tax-Loss Harvesting (Zero AI Tokens)</h3>
+            <p class="muted small" style="margin:2px 0 0">Paste a CSV from Zerodha/Groww/CAMS (columns: <code>name, category, invested_inr, current_value_inr, holding_months</code>).</p>
+          </div>
+          <button type="button" class="btn-ghost btn-sm" id="haLoadSampleBtn">Load Sample CSV</button>
+        </div>
+        <form id="holdingsAuditForm" class="stack-form">
+          <textarea id="haCsvInput" class="textarea" rows="4" placeholder="name,category,invested_inr,current_value_inr,holding_months"></textarea>
+          <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap">
+            <label class="muted small">Income Slab: <select id="haSlab" class="select select-sm">
+              <option value="0">0%</option><option value="10">10%</option><option value="20" selected>20%</option><option value="30">30%</option>
+            </select></label>
+            <button type="submit" class="btn-primary btn-sm">Audit Holdings</button>
+          </div>
+        </form>
+        <div id="holdingsAuditResult" style="margin-top:14px"></div>
+      </div>
+    </section>
+
+    <!-- ================= VIEW 4: PORTFOLIO BUILDER ================= -->
+    <section class="view" id="view-portfolio">
+      <div class="section-head">
+        <div>
+          <div class="section-kicker">Smart Allocation</div>
+          <h2 class="section-title">Portfolio Builder</h2>
+          <p class="section-sub">Build a diversified multi-asset allocation constrained by real unit prices, single-asset caps, and volatility tiers.</p>
+        </div>
+      </div>
+      <div class="two-col">
+        <div class="card">
+          <h3>Allocation Constraints</h3>
+          <form id="portfolioForm" class="stack-form">
+            <label class="field">
+              <span>Total Investment Budget (₹)</span>
+              <input type="number" id="pfBudget" class="input mono" value="200000" min="1000" step="1000" required />
+            </label>
+            <label class="field">
+              <span>Market Scope</span>
+              <select id="pfMarket" class="select">
+                <option value="all">All Markets (Global + India)</option>
+                <option value="india_mf">India Mutual Funds Only</option>
+                <option value="india_etf">India ETFs &amp; Stocks Only</option>
+                <option value="global_us">Global / US Market Only</option>
+              </select>
+            </label>
+            <label class="field">
+              <span>Target Risk Profile</span>
+              <select id="pfRisk" class="select">
+                <option value="Low">Low (Vol &lt; 3%)</option>
+                <option value="Low to Moderate">Low to Moderate (3–8%)</option>
+                <option value="Moderate" selected>Moderate (8–14%)</option>
+                <option value="Moderate-High">Moderate-High (14–22%)</option>
+                <option value="High">High (22%+)</option>
+              </select>
+            </label>
+            <label class="field">
+              <span>Holding Horizon (months)</span>
+              <input type="number" id="pfTenure" class="input mono" value="36" min="3" max="120" />
+            </label>
+            <label class="field">
+              <span>Max Single-Asset Cap: <strong id="pfCapVal" class="mono" style="color:var(--accent)">35%</strong></span>
+              <input type="range" id="pfCap" class="slider" min="20" max="80" value="35" step="5" />
+            </label>
+            <div class="field-row">
+              <label class="field"><span>Min Assets</span><input type="number" id="pfMinAssets" class="input mono" value="3" min="1" max="6" /></label>
+              <label class="field"><span>Max Assets</span><input type="number" id="pfMaxAssets" class="input mono" value="5" min="2" max="8" /></label>
+            </div>
+            <label class="checkbox-row">
+              <input type="checkbox" id="pfGuarantee" />
+              <span>Require guaranteed returns (tests guardrail)</span>
+            </label>
+            <button type="submit" class="btn-primary">Build Live Allocation Plan</button>
+          </form>
+        </div>
+
+        <div class="card" id="portfolioResult">
+          <div class="empty-state">
+            <h3>Ready to optimize your allocation</h3>
+            <p class="muted">Configure your budget and risk profile on the left to generate a live diversified plan with HHI diversification scoring.</p>
+          </div>
+        </div>
+      </div>
+      <div id="portfolioTaxPanel" class="hidden" style="margin-top:18px"></div>
+      <div id="portfolioStressPanel" class="hidden" style="margin-top:18px"></div>
+    </section>
+
+    <!-- ================= VIEW: GOAL-BASED PLANNER ================= -->
+    <section class="view" id="view-goals">
+      <div class="section-head">
+        <div>
+          <div class="section-kicker">Milestone Reverse-Calculator</div>
+          <h2 class="section-title">Goal-Based Planner</h2>
+          <p class="section-sub">Compute the exact monthly SIP or lumpsum required to reach your target — inflation-adjusted across Conservative, Base, and Optimistic scenarios.</p>
+        </div>
+      </div>
+
+      <div class="sample-chips" style="justify-content:flex-start;margin:0 0 18px">
+        <span class="chips-label">Goal presets:</span>
+        <button type="button" class="chip" data-goal-preset='{"name":"Emergency Fund","target":300000,"corpus":50000,"years":2,"rate":6.5,"infl":false}'>Emergency Fund (₹3L)</button>
+        <button type="button" class="chip" data-goal-preset='{"name":"House Down Payment","target":2500000,"corpus":300000,"years":6,"rate":10.5,"infl":true}'>House Down Payment (₹25L)</button>
+        <button type="button" class="chip" data-goal-preset='{"name":"Higher Education","target":4000000,"corpus":200000,"years":10,"rate":11.5,"infl":true}'>Higher Education (₹40L)</button>
+        <button type="button" class="chip" data-goal-preset='{"name":"First ₹1 Crore","target":10000000,"corpus":500000,"years":12,"rate":12.0,"infl":false}'>First ₹1 Crore</button>
+        <button type="button" class="chip" data-goal-preset='{"name":"Retirement Corpus","target":30000000,"corpus":1000000,"years":22,"rate":11.5,"infl":true}'>Retirement (₹3 Cr)</button>
+      </div>
+
+      <div class="two-col">
+        <div class="card">
+          <h3>Your Goal Inputs</h3>
+          <form id="goalForm" class="stack-form">
+            <label class="field"><span>Goal Name</span><input type="text" id="gpName" class="input" value="House Down Payment" required /></label>
+            <label class="field"><span>Target Amount (Today's Value ₹)</span><input type="number" id="gpTarget" class="input mono" value="2500000" min="1000" step="1000" required /></label>
+            <label class="field"><span>Already Saved / Existing Corpus (₹)</span><input type="number" id="gpCorpus" class="input mono" value="300000" min="0" step="10000" /></label>
+            <div class="field-row">
+              <label class="field"><span>Time Horizon: <strong id="gpYearsVal" class="mono" style="color:var(--accent)">6 yrs</strong></span><input type="range" id="gpYears" class="slider" min="1" max="35" value="6" /></label>
+              <label class="field"><span>Expected Return: <strong id="gpRateVal" class="mono" style="color:var(--accent)">10.5%</strong></span><input type="range" id="gpRate" class="slider" min="4" max="20" step="0.5" value="10.5" /></label>
+            </div>
+            <label class="checkbox-row">
+              <input type="checkbox" id="gpAdjustInfl" checked />
+              <span>Adjust target for inflation</span>
+            </label>
+            <label class="field" id="gpInflField"><span>Assumed Inflation: <strong id="gpInflVal" class="mono" style="color:var(--gold)">6.0%</strong></span><input type="range" id="gpInfl" class="slider" min="2" max="12" step="0.5" value="6" /></label>
+            <button type="submit" class="btn-primary">Calculate Goal Plan</button>
+          </form>
+        </div>
+
+        <div class="card" id="goalResult">
+          <div class="empty-state">
+            <h3>Enter your target to calculate required SIP</h3>
+            <p class="muted">Includes 3 return scenarios, inflation adjustment, year-by-year compounding curve, and one-click portfolio matching.</p>
+          </div>
+        </div>
+      </div>
+
+      <!-- Saved Multi-Goal Tracker -->
+      <div class="card" style="margin-top:18px">
+        <div class="panel-header">
+          <h3 style="margin:0">My Saved Goals</h3>
+          <span class="muted small">Track progress across multiple financial milestones</span>
+        </div>
+        <div id="savedGoalsList">
+          <p class="muted small">No saved goals yet. Calculate a goal above and click <strong>★ Save Goal</strong>.</p>
+        </div>
+      </div>
+    </section>
+
+    <!-- ================= VIEW: REAL HISTORICAL BACKTESTER ================= -->
+    <section class="view" id="view-backtest">
+      <div class="section-head">
+        <div>
+          <div class="section-kicker">Quantitative Analytics</div>
+          <h2 class="section-title">Historical Backtester &amp; Benchmark</h2>
+          <p class="section-sub">Compare real Growth of ₹1,00,000, Underwater Drawdowns, Sharpe Ratio, Alpha, Beta, and Pairwise Correlations against Nifty 50 or S&amp;P 500.</p>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="sample-chips" style="justify-content:flex-start;margin:0 0 14px">
+          <span class="chips-label">Quick baskets:</span>
+          <button type="button" class="chip" data-bt-preset='["Y-NIFTYBEES_NS","Y-GOLDBEES_NS","Y-SPY"]'>Nifty vs Gold vs S&amp;P 500</button>
+          <button type="button" class="chip" data-bt-preset='["MF-122639","MF-118989","MF-118778"]'>Flexi vs Mid vs Small Cap</button>
+          <button type="button" class="chip" data-bt-preset='["Y-AAPL","Y-MSFT","Y-NVDA","Y-QQQ"]'>US Big Tech vs QQQ</button>
+          <button type="button" class="chip" data-bt-preset='["MF-119091","MF-148958","Y-GOLDBEES_NS"]'>Defensive Blend</button>
+        </div>
+
+        <form id="backtestForm" class="bt-form">
+          <div class="bt-picker-wrap">
+            <label class="field">
+              <span>Select 1–4 Live Instruments <span id="btSelectedCount" class="mono" style="color:var(--accent)">(3/4)</span></span>
+              <div id="btSelectedChips" class="constraint-chips" style="min-height:34px;margin-bottom:6px"></div>
+              <select id="btAddSelect" class="select">
+                <option value="">+ Add live instrument to backtest…</option>
+              </select>
+            </label>
+          </div>
+
+          <div class="bt-controls">
+            <label class="field">
+              <span>Benchmark</span>
+              <select id="btBenchmark" class="select">
+                <option value="NIFTYBEES.NS">Nifty 50 (NIFTYBEES)</option>
+                <option value="SPY">S&amp;P 500 (SPY)</option>
+                <option value="GOLDBEES.NS">Gold (GOLDBEES)</option>
+                <option value="LIQUIDBEES.NS">Liquid / Cash (LIQUIDBEES)</option>
+              </select>
+            </label>
+            <label class="field">
+              <span>Initial Investment (₹)</span>
+              <input type="number" id="btAmount" class="input mono" value="100000" min="1000" step="10000" />
+            </label>
+            <label class="field">
+              <span>Risk-Free Rate (%)</span>
+              <input type="number" id="btRf" class="input mono" value="6.5" min="0" max="15" step="0.25" />
+            </label>
+            <label class="field">
+              <span>Period</span>
+              <div class="segmented" id="btPeriodSelector">
+                <button type="button" class="seg-btn" data-period="1y">1Y</button>
+                <button type="button" class="seg-btn active" data-period="3y">3Y</button>
+                <button type="button" class="seg-btn" data-period="5y">5Y</button>
+              </div>
+            </label>
+            <button type="submit" class="btn-primary" id="btRunBtn" style="align-self:end">Run Backtest</button>
+          </div>
+        </form>
+      </div>
+
+      <div id="backtestResult">
+        <div class="card empty-state">
+          <h3>Click "Run Backtest" to compare real historical series</h3>
+          <p class="muted">Pulls aligned daily NAV/price history from AMFI &amp; Yahoo Finance and computes Alpha, Beta, Sharpe, Drawdown &amp; Correlation Matrix.</p>
+        </div>
+      </div>
+    </section>
+
+    <!-- ================= VIEW 5: RISK PROFILER ================= -->
+    <section class="view" id="view-profiler">
+      <div class="section-head">
+        <div>
+          <div class="section-kicker">Suitability Check</div>
+          <h2 class="section-title">Investor Risk Profiler</h2>
+          <p class="section-sub">Five quick questions mapped to an objective volatility tier and instant live search.</p>
+        </div>
+      </div>
+      <div class="two-col">
+        <div class="card">
+          <h3>5-Question Suitability Quiz</h3>
+          <form id="profilerForm" class="stack-form">
+            <label class="field"><span>1. Planned investment horizon</span>
+              <select id="rpHorizon" class="select">
+                <option value="1">Under 6 months</option>
+                <option value="2">6 to 12 months</option>
+                <option value="3" selected>1 to 2 years</option>
+                <option value="4">2 to 3 years</option>
+                <option value="5">3+ years</option>
+              </select>
+            </label>
+            <label class="field"><span>2. Reaction to a temporary 15% drawdown</span>
+              <select id="rpLoss" class="select">
+                <option value="1">Exit immediately to preserve capital</option>
+                <option value="2">Shift mostly to liquid / bond funds</option>
+                <option value="3" selected>Hold steady and reassess</option>
+                <option value="4">Stay invested for recovery</option>
+                <option value="5">Add more capital at lower prices</option>
+              </select>
+            </label>
+            <label class="field"><span>3. Prior investing experience</span>
+              <select id="rpExp" class="select">
+                <option value="1">Savings accounts / FDs only</option>
+                <option value="2">Liquid &amp; debt funds</option>
+                <option value="3" selected>Hybrid &amp; index funds</option>
+                <option value="4">Diversified equities &amp; ETFs</option>
+                <option value="5">Small caps / global stocks / alternatives</option>
+              </select>
+            </label>
+            <label class="field"><span>4. Income &amp; emergency fund stability</span>
+              <select id="rpIncome" class="select">
+                <option value="1">Uncertain / no reserve</option>
+                <option value="2">Modest reserve (1–3 months)</option>
+                <option value="3" selected>Stable income, 3–6 months reserve</option>
+                <option value="4">Strong surplus, 6–12 months reserve</option>
+                <option value="5">High surplus &amp; multi-year liquidity</option>
+              </select>
+            </label>
+            <label class="field"><span>5. Primary objective</span>
+              <select id="rpGoal" class="select">
+                <option value="1">Preserve principal &amp; stay liquid</option>
+                <option value="2">Beat savings moderately</option>
+                <option value="3" selected>Balanced income &amp; growth</option>
+                <option value="4">Long-term wealth growth</option>
+                <option value="5">Maximum long-term growth</option>
+              </select>
+            </label>
+            <label class="field"><span>Available Budget (₹)</span>
+              <input type="number" id="rpBudget" class="input mono" value="100000" min="1000" step="1000" />
+            </label>
+            <button type="submit" class="btn-primary">Calculate My Risk Profile</button>
+          </form>
+        </div>
+        <div class="card" id="profilerResult">
+          <div class="empty-state">
+            <h3>Discover your risk persona</h3>
+            <p class="muted">Complete the 5 questions to launch directly into matching live funds or a tailored portfolio allocation.</p>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ================= VIEW 6: PDF & DOC UPLOAD ================= -->
+    <section class="view" id="view-ingest">
+      <div class="section-head">
+        <div>
+          <div class="section-kicker">Document Intelligence</div>
+          <h2 class="section-title">PDF Factsheet &amp; Doc Upload</h2>
+          <p class="section-sub">Drop any real PDF factsheet, bank FD brochure, CSV, JSON, or Markdown sheet to extract, validate, and search live.</p>
+        </div>
+      </div>
+      <div class="two-col">
+        <div class="card">
+          <h3>Upload File or Paste Text</h3>
+          <div class="dropzone" id="dropzone">
+            <div class="dropzone-icon">📄</div>
+            <p><strong>Drop a PDF, TXT, MD, JSON, or CSV here</strong></p>
+            <span class="muted small">Click to browse · Multi-page PDF parsing powered by pypdf</span>
+            <input type="file" id="fileInput" accept=".pdf,.txt,.md,.json,.csv" hidden />
+          </div>
+
+          <div class="sample-chips" style="justify-content:flex-start;margin-top:14px">
+            <span class="chips-label">Templates:</span>
+            <button type="button" class="chip" data-tpl="fd">Bank FD (.md)</button>
+            <button type="button" class="chip" data-tpl="bond">Treasury Bill (.txt)</button>
+            <button type="button" class="chip" data-tpl="json">JSON Batch</button>
+            <button type="button" class="chip" data-tpl="csv">CSV Import</button>
+          </div>
+
+          <form id="ingestForm" class="stack-form" style="margin-top:14px">
+            <label class="field"><span>Filename</span><input type="text" id="ingestFilename" class="input mono" value="bank_fd_offer.md" /></label>
+            <label class="field"><span>Document Content</span><textarea id="ingestContent" class="textarea" rows="8" placeholder="Drop a PDF above (auto-extracted immediately), or paste factsheet text here…"></textarea></label>
+            <button type="submit" class="btn-primary">Extract, Validate &amp; Add Live</button>
+          </form>
+        </div>
+        <div class="card" id="ingestResult">
+          <div class="empty-state">
+            <h3>Extraction &amp; Schema Report</h3>
+            <p class="muted">Accepted records immediately join live search, compare, and portfolio allocation.</p>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ================= VIEW 7: MARKET ANALYTICS ================= -->
+    <section class="view" id="view-analytics">
+      <div class="section-head">
+        <div>
+          <div class="section-kicker">Market Intelligence</div>
+          <h2 class="section-title">Live Market Analytics</h2>
+          <p class="section-sub">Real-time Risk vs. Trailing 1Y Return frontier, top performers, defensive assets, and query audit log.</p>
+        </div>
+      </div>
+
+      <div class="kpi-grid" id="analyticsKpis"></div>
+
+      <div class="two-col" style="margin-top:18px">
+        <div class="card">
+          <div class="panel-header">
+            <h3>Risk vs. 1Y Return Frontier</h3>
+            <span class="muted small">Hover points for details</span>
+          </div>
+          <div id="scatterChart" class="svg-chart-wrap"></div>
+        </div>
+
+        <div class="card">
+          <h3>Market, Risk &amp; Source Breakdown</h3>
+          <div id="catalogDistCharts"></div>
+        </div>
+      </div>
+
+      <div class="two-col equal">
+        <div class="card">
+          <h3>Top Trailing 1Y Performers*</h3>
+          <div class="table-scroll">
+            <table class="data-table compact">
+              <thead><tr><th>Instrument</th><th>Market</th><th>1Y CAGR</th><th>Vol</th></tr></thead>
+              <tbody id="topPerfBody"></tbody>
+            </table>
+          </div>
+        </div>
+
+        <div class="card">
+          <h3>Lowest Volatility (Defensive)*</h3>
+          <div class="table-scroll">
+            <table class="data-table compact">
+              <thead><tr><th>Instrument</th><th>Market</th><th>Vol</th><th>1Y CAGR</th></tr></thead>
+              <tbody id="lowVolBody"></tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+
+      <div class="card">
+        <h3>Live Query Audit Log &amp; Feedback</h3>
+        <div id="feedbackSummaryBox" class="feedback-summary"></div>
+        <div id="recentQueriesList" class="recent-list"></div>
+      </div>
+
+      <div class="disclaimer-bar">
+        * Trailing 1Y CAGRs and realized volatility are computed from live public AMFI / Yahoo Finance history and reflect past performance only — never future guarantees.
+      </div>
+    </section>
+  </main>
+
+  <!-- Detail Modal -->
+  <div class="modal-backdrop hidden" id="docModal">
+    <div class="modal">
+      <div class="modal-header">
+        <div>
+          <h3 id="modalTitle">Instrument Detail</h3>
+          <p class="muted small" id="modalSubtitle" style="margin:2px 0 0"></p>
+        </div>
+        <button class="btn-ghost btn-sm" id="closeModalBtn">✕ Close</button>
+      </div>
+      <div class="modal-body" id="modalBody"></div>
+    </div>
+  </div>
+
+  <!-- Auth Modal (Optional Sign-In / Sign-Up) -->
+  <div class="modal-backdrop hidden" id="authBackdrop">
+    <div class="modal" style="width:min(440px, 100%)">
+      <div class="modal-header">
+        <div>
+          <h3 id="authModalTitle">Sign In to FinMatch AI</h3>
+          <p class="muted small" style="margin:2px 0 0">Personal Watchlist, Price Alerts &amp; Saved Queries — guest mode stays free anytime.</p>
+        </div>
+        <button class="btn-ghost btn-sm" id="authCloseBtn">✕</button>
+      </div>
+      <div class="modal-body" id="authModalBody">
+        <div class="segmented" style="width:100%;margin-bottom:14px" id="authModeTabs">
+          <button type="button" class="seg-btn active" data-auth-mode="login" style="flex:1">Sign In</button>
+          <button type="button" class="seg-btn" data-auth-mode="register" style="flex:1">Create Account</button>
+        </div>
+        <form id="authForm" class="stack-form">
+          <label class="field hidden" id="authNameField">
+            <span>Full Name</span>
+            <input type="text" id="authName" class="input" placeholder="e.g. Srinivas Raju" />
+          </label>
+          <label class="field">
+            <span>Email</span>
+            <input type="email" id="authEmail" class="input" placeholder="you@example.com" required />
+          </label>
+          <label class="field">
+            <span>Password <span class="muted small">(min 8 chars)</span></span>
+            <input type="password" id="authPassword" class="input" placeholder="••••••••" required minlength="8" />
+          </label>
+          <div id="authError" class="alert alert-danger hidden" style="padding:8px 12px;margin:0;font-size:0.82rem"></div>
+          <button type="submit" class="btn-primary" id="authSubmitBtn">Sign In</button>
+        </form>
+        <div id="authSignedInView" class="hidden" style="text-align:center;padding:8px 0">
+          <p style="margin:0 0 6px;font-weight:700" id="authUserDisplay"></p>
+          <p class="muted small" style="margin:0 0 16px" id="authUserEmail"></p>
+          <button type="button" class="btn-ghost btn-danger" id="authLogoutBtn">Sign Out</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Ctrl+K Command Palette -->
+  <div class="modal-backdrop hidden" id="cmdBackdrop">
+    <div class="cmd-palette">
+      <input type="text" id="cmdInput" class="cmd-input" placeholder="Jump to a view, toggle currency, or search live instruments…" autocomplete="off" />
+      <div id="cmdList" class="cmd-list"></div>
+    </div>
+  </div>
+
+  <!-- Floating AI Advisor Copilot Button & Drawer -->
+  <button id="copilotFab" class="copilot-fab" title="Open Grounded AI Advisor Copilot">
+    <span>✦</span> Ask AI
+  </button>
+
+  <aside id="copilotDrawer" class="copilot-drawer hidden" aria-label="FinMatch AI Copilot">
+    <div class="copilot-head">
+      <div>
+        <div style="font-weight:800;font-size:0.95rem">✦ FinMatch AI Copilot</div>
+        <div class="muted" style="font-size:0.7rem" id="copilotModeBadge">Grounded in live catalog · Zero hallucination</div>
+      </div>
+      <button type="button" class="btn-ghost btn-sm" id="copilotCloseBtn">✕</button>
+    </div>
+
+    <div class="copilot-messages" id="copilotMessages">
+      <div class="cp-msg assistant">
+        Hi! Ask me anything grounded in your live AMFI funds, ETFs, US stocks, or uploaded PDFs — e.g. <em>"Where should I park emergency cash?"</em>, <em>"Compare NIFTYBEES vs SPY"</em>, or <em>"Show ELSS tax savers"</em>.
+      </div>
+    </div>
+
+    <div class="copilot-starters">
+      <button type="button" class="chip" data-cp-q="Where should I park safe emergency cash?">Emergency cash</button>
+      <button type="button" class="chip" data-cp-q="Show me AI hardware and tech exposure">AI / Tech</button>
+      <button type="button" class="chip" data-cp-q="Explain ELSS tax savers and LTCG rules">Tax &amp; ELSS</button>
+      <button type="button" class="chip" data-cp-q="Compare Nifty 50 BeES vs SPY">NIFTY vs SPY</button>
+    </div>
+
+    <form id="copilotForm" class="copilot-form">
+      <input type="text" id="copilotInput" class="input" placeholder="Ask about live funds, risk, tax, or PDFs…" autocomplete="off" />
+      <button type="submit" class="btn-primary btn-sm" id="copilotSendBtn">Send</button>
+    </form>
+  </aside>
+
+  <!-- Interactive Chart Tooltip -->
+  <div id="chartTooltip" class="chart-tooltip hidden"></div>
+
+  <div class="toast-container" id="toastContainer"></div>
+  <script src="/static/app.js"></script>
+</body>
+</html>

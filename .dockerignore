@@ -1,0 +1,13 @@
+.env
+.git
+.github
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.venv/
+venv/
+outputs/*.db
+outputs/*.db-wal
+outputs/*.db-shm
+outputs/.secret_key
+tests/
