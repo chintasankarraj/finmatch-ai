@@ -55,7 +55,7 @@ Open:
 ## Deploy
 
 - **Docker**: `docker compose up --build`
-- **Render**: Connect this repo and deploy via included `render.yaml` (persistent disk mounted at `/data`).
+- **Render**: Connect this repo and deploy via included `render.yaml` (free tier, auto-syncs live feeds on boot; for persistent SQLite storage across restarts, upgrade to a paid plan and add a disk).
 - **Railway**: Connect this repo and deploy via included `railway.json` (uses `Dockerfile` + `/api/health`).
 
 ## Testing

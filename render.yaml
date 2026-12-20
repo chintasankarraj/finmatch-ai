@@ -12,14 +12,10 @@ services:
       - key: FINMATCH_AUTO_SYNC_HOURS
         value: "6"
       - key: FINMATCH_DB_PATH
-        value: /data/finmatch.db
+        value: /app/outputs/finmatch.db
       - key: GEMINI_API_KEY
         sync: false
       - key: TELEGRAM_BOT_TOKEN
         sync: false
       - key: TELEGRAM_CHAT_ID
         sync: false
-    disk:
-      name: finmatch-data
-      mountPath: /data
-      sizeGB: 1
