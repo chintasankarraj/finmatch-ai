@@ -637,6 +637,48 @@ class TestLiveFastAPIEndpoints(unittest.TestCase):
         # Registered user ID listing works for background alert dispatch
         self.assertGreaterEqual(len(self.app.state.db.list_user_ids()), 1)
 
+    def test_hardcore_boundary_and_concurrency_guards(self):
+        # 1. Non-finite prices (NaN / Inf) must be dropped cleanly
+        start = datetime(2025, 1, 1)
+        dirty_series = [(start + timedelta(days=i), float("inf") if i == 5 else float("nan") if i == 8 else 100.0 + i) for i in range(40)]
+        m = _compute_metrics_from_series(dirty_series)
+        self.assertIsNotNone(m["latest_price"])
+        self.assertTrue(all(x == x and abs(x) < 1e9 for x in m["sparkline"]))
+
+        # 2. Goal planner scenario ordering holds even at minimum 1% return
+        low_plan = build_goal_plan(target_amount_inr=100000, years=5, expected_return_pct=1.0, adjust_for_inflation=False)
+        self.assertLessEqual(low_plan["scenarios"]["conservative"]["annual_return_pct"], low_plan["scenarios"]["base"]["annual_return_pct"])
+        self.assertLessEqual(low_plan["scenarios"]["base"]["annual_return_pct"], low_plan["scenarios"]["optimistic"]["annual_return_pct"])
+
+        # 3. Backtest stats reject zero starting price cleanly
+        with self.assertRaises(ValueError):
+            _compute_stats([0.0, 10.0, 12.0], [100.0, 101.0, 102.0], ["2025-01-01", "2025-01-02", "2025-01-03"], 100000.0, 6.5)
+
+        # 4. Concurrent reload + search must not raise under RLock
+        errors = []
+        eng = self.app.state.engine
+
+        def _reloader():
+            try:
+                for _ in range(10):
+                    eng.reload()
+            except Exception as exc:
+                errors.append(exc)
+
+        def _searcher():
+            try:
+                for _ in range(10):
+                    eng.search("liquid gold", log_to_db=False)
+            except Exception as exc:
+                errors.append(exc)
+
+        threads = [threading.Thread(target=_reloader), threading.Thread(target=_searcher), threading.Thread(target=_searcher)]
+        for t in threads:
+            t.start()
+        for t in threads:
+            t.join(timeout=10)
+        self.assertEqual(errors, [])
+
         # Check /api/metrics + security headers
         req = urllib.request.Request(f"{self.base}/api/metrics")
         with urllib.request.urlopen(req, timeout=10) as resp:

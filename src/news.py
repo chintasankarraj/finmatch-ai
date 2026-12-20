@@ -62,6 +62,13 @@ def fetch_instrument_news(query: str, limit: int = 6) -> Dict[str, Any]:
                         "link": link,
                     }
                 )
+        if len(_NEWS_CACHE) >= 128:
+            expired = [k for k, v in _NEWS_CACHE.items() if (now - v[0]) >= _CACHE_TTL_SECONDS]
+            for k in expired:
+                _NEWS_CACHE.pop(k, None)
+            if len(_NEWS_CACHE) >= 128:
+                oldest_key = min(_NEWS_CACHE, key=lambda k: _NEWS_CACHE[k][0])
+                _NEWS_CACHE.pop(oldest_key, None)
         _NEWS_CACHE[key] = (now, items)
     except Exception:
         return {"query": clean_q, "count": 0, "items": [], "cached": False}

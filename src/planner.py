@@ -96,7 +96,7 @@ def build_goal_plan(
     )
 
     def _scenario(label: str, rate: float) -> Dict[str, Any]:
-        rate = max(1.0, min(30.0, round(rate, 2)))
+        rate = max(0.5, min(30.0, round(rate, 2)))
         fv_corpus = corpus * ((1.0 + rate / 100.0) ** yrs)
         shortfall = max(0.0, effective_target - fv_corpus)
         sip = _required_monthly_sip(shortfall, rate, months)
@@ -115,9 +115,9 @@ def build_goal_plan(
             "already_funded": shortfall <= 0,
         }
 
-    conservative = _scenario("Conservative", max(2.0, base_rate - 2.0))
+    conservative = _scenario("Conservative", max(0.5, base_rate - 2.0))
     base = _scenario("Base", base_rate)
-    optimistic = _scenario("Optimistic", min(28.0, base_rate + 2.0))
+    optimistic = _scenario("Optimistic", min(30.0, base_rate + 2.0))
 
     yearly_projection = _project_yearly(
         current_corpus=corpus,

@@ -97,6 +97,14 @@ def fetch_historical_series(
     ordered = sorted(series_map.items(), key=lambda x: x[0])
     if len(ordered) < 10:
         raise ValueError(f"Insufficient historical data points for '{symbol}'.")
+    # Bound in-memory cache size for low-RAM cloud containers
+    if len(_SERIES_CACHE) >= 128:
+        expired = [k for k, v in _SERIES_CACHE.items() if (now - v[0]) >= _CACHE_TTL_SECONDS]
+        for k in expired:
+            _SERIES_CACHE.pop(k, None)
+        if len(_SERIES_CACHE) >= 128:
+            oldest_key = min(_SERIES_CACHE, key=lambda k: _SERIES_CACHE[k][0])
+            _SERIES_CACHE.pop(oldest_key, None)
     _SERIES_CACHE[cache_key] = (now, ordered, name)
     return ordered, name
 
@@ -178,6 +186,8 @@ def _compute_stats(
 ) -> Tuple[Dict[str, Any], List[float], List[float]]:
     start_p = prices[0]
     end_p = prices[-1]
+    if start_p <= 0 or not math.isfinite(start_p) or not math.isfinite(end_p):
+        raise ValueError("Invalid non-positive or non-finite price in backtest series.")
     curve = [initial_amount * (p / start_p) for p in prices]
 
     # Years spanned
@@ -186,7 +196,12 @@ def _compute_stats(
     years = max(0.05, (d1 - d0).days / 365.25)
 
     total_ret = ((end_p / start_p) - 1.0) * 100.0
-    cagr = ((end_p / start_p) ** (1.0 / years) - 1.0) * 100.0
+    try:
+        cagr = ((end_p / start_p) ** (1.0 / years) - 1.0) * 100.0
+    except (OverflowError, ValueError, ZeroDivisionError):
+        cagr = 0.0
+    if not math.isfinite(cagr):
+        cagr = 0.0
 
     rets = _daily_returns(prices)
     b_rets = _daily_returns(bench_prices)
@@ -259,10 +274,17 @@ def run_backtest(
     rf = max(0.0, min(15.0, float(risk_free_rate_pct)))
     bench_sym = (benchmark_symbol or "NIFTYBEES.NS").strip().upper()
 
-    # Resolve instruments from DB (only live AMFI / Yahoo have historical series)
+    # Resolve unique instruments from DB (only live AMFI / Yahoo have historical series)
     targets: List[Tuple[str, str, str, str]] = []  # (key, symbol, data_source, name)
     skipped: List[str] = []
-    for oid in opportunity_ids[:4]:
+    seen_ids = set()
+    for oid in opportunity_ids:
+        key_up = str(oid).strip().upper()
+        if not key_up or key_up in seen_ids:
+            continue
+        seen_ids.add(key_up)
+        if len(targets) >= 4:
+            break
         rec = db.get_opportunity(oid, include_meta=True)
         if not rec:
             skipped.append(f"{oid} (not found)")

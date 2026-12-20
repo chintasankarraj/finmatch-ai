@@ -14,6 +14,7 @@ from __future__ import annotations
 
 import math
 import re
+import threading
 import time
 from collections import Counter
 from typing import Any, Dict, List, Optional, Tuple
@@ -258,6 +259,7 @@ class FinMatchSearchEngine:
 
     def __init__(self, db: FinMatchDB):
         self.db = db
+        self._lock = threading.RLock()
         self.opportunities: List[Dict[str, Any]] = []
         self.known_providers: List[str] = []
         self.known_categories: List[str] = []
@@ -267,16 +269,23 @@ class FinMatchSearchEngine:
         self.reload()
 
     def reload(self) -> None:
-        self.opportunities = self.db.list_opportunities(include_meta=True)
-        self.known_providers, self.known_categories = self.db.get_catalog_vocabulary()
-        self.tfidf_index = LexicalIndex(self.opportunities)
-        self.bm25_index = BM25Index(self.opportunities, include_raw_text=True)
+        opps = self.db.list_opportunities(include_meta=True)
+        providers, categories = self.db.get_catalog_vocabulary()
+        tfidf_idx = LexicalIndex(opps)
+        bm25_idx = BM25Index(opps, include_raw_text=True)
         returns = [
             float(o["expected_return_max_pct"])
-            for o in self.opportunities
+            for o in opps
             if o.get("expected_return_max_pct") is not None
         ]
-        self.max_catalog_return_pct = max(returns) if returns else 18.0
+        max_ret = max(returns) if returns else 18.0
+        with self._lock:
+            self.opportunities = opps
+            self.known_providers = providers
+            self.known_categories = categories
+            self.tfidf_index = tfidf_idx
+            self.bm25_index = bm25_idx
+            self.max_catalog_return_pct = max_ret
 
     def _lexical_score(
         self, query_tokens: List[str], opp_id: str, mode: str
@@ -336,6 +345,29 @@ class FinMatchSearchEngine:
         return parsed
 
     def search(
+        self,
+        query: str,
+        top_k: int = 5,
+        mode: str = "hybrid",
+        weights: Optional[Dict[str, float]] = None,
+        overrides: Optional[Dict[str, Any]] = None,
+        budget_stretch_factor: float = 1.5,
+        market: Optional[str] = None,
+        log_to_db: bool = True,
+    ) -> Dict[str, Any]:
+        with self._lock:
+            return self._search_locked(
+                query=query,
+                top_k=top_k,
+                mode=mode,
+                weights=weights,
+                overrides=overrides,
+                budget_stretch_factor=budget_stretch_factor,
+                market=market,
+                log_to_db=log_to_db,
+            )
+
+    def _search_locked(
         self,
         query: str,
         top_k: int = 5,

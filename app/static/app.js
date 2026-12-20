@@ -63,7 +63,7 @@
   }
 
   function fmtINR(v) {
-    if (v === null || v === undefined || Number.isNaN(Number(v))) return "—";
+    if (v === null || v === undefined || !Number.isFinite(Number(v))) return "—";
     if (state.currency === "USD" && state.fxRate > 0) {
       return "$" + (Number(v) / state.fxRate).toLocaleString("en-US", { maximumFractionDigits: 0 });
     }

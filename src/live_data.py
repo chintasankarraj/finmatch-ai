@@ -100,7 +100,11 @@ def _compute_metrics_from_series(
     Input: list of (datetime, positive_price) sorted ascending by date.
     Returns real 1Y CAGR, 3Y CAGR, annualized volatility, max drawdown, risk tier, sparkline.
     """
-    clean = [(d, float(p)) for d, p in dated_prices if p is not None and float(p) > 0]
+    clean = [
+        (d, float(p))
+        for d, p in dated_prices
+        if p is not None and math.isfinite(float(p)) and float(p) > 0
+    ]
     if len(clean) < 2:
         return {
             "latest_price": round(clean[-1][1], 4) if clean else None,
@@ -206,7 +210,7 @@ def fetch_usd_inr_rate(fallback: float = 85.0) -> Tuple[float, bool]:
         url = "https://query1.finance.yahoo.com/v8/finance/chart/USDINR=X?range=5d&interval=1d"
         data = _http_get_json(url, timeout=8)
         price = data["chart"]["result"][0]["meta"].get("regularMarketPrice")
-        if price and float(price) > 0:
+        if price is not None and math.isfinite(float(price)) and float(price) > 0:
             return round(float(price), 2), True
     except Exception:
         pass
@@ -274,7 +278,7 @@ def fetch_amfi_scheme(
         try:
             dt = datetime.strptime(row["date"], "%d-%m-%Y")
             nav = float(row["nav"])
-            if nav > 0:
+            if math.isfinite(nav) and nav > 0:
                 dated.append((dt, nav))
         except (KeyError, ValueError, TypeError):
             continue
@@ -393,13 +397,13 @@ def fetch_yahoo_instrument(
 
     dated: List[Tuple[datetime, float]] = []
     for ts, c in zip(timestamps, closes):
-        if ts is not None and c is not None and float(c) > 0:
+        if ts is not None and c is not None and math.isfinite(float(c)) and float(c) > 0:
             dated.append((datetime.fromtimestamp(int(ts), tz=timezone.utc), float(c)))
     dated.sort(key=lambda x: x[0])
 
     # Override final price with regularMarketPrice when available
     live_price = meta.get("regularMarketPrice")
-    if live_price and float(live_price) > 0 and dated:
+    if live_price is not None and math.isfinite(float(live_price)) and float(live_price) > 0 and dated:
         dated[-1] = (dated[-1][0], float(live_price))
 
     if not dated:
