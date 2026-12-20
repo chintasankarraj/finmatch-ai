@@ -313,10 +313,29 @@
     if (state.view === "watchlist") loadWatchlistView();
   });
 
-  // Navigation
+  // Navigation (+ Tools dropdown sync)
+  const TOOL_VIEWS = new Set(["compare", "backtest", "profiler", "ingest", "analytics"]);
+  const navMoreBtn = $("#navMoreBtn");
+  const navToolsMenu = $("#navToolsMenu");
+  function closeToolsMenu() {
+    navToolsMenu?.classList.add("hidden");
+    navMoreBtn?.setAttribute("aria-expanded", "false");
+  }
+  navMoreBtn?.addEventListener("click", (e) => {
+    e.stopPropagation();
+    const isOpen = !navToolsMenu.classList.contains("hidden");
+    navToolsMenu.classList.toggle("hidden", isOpen);
+    navMoreBtn.setAttribute("aria-expanded", String(!isOpen));
+  });
+  document.addEventListener("click", (e) => {
+    if (!e.target.closest?.("#navMoreWrap")) closeToolsMenu();
+  });
+
   function switchView(view) {
     state.view = view;
-    $$(".nav-item").forEach((b) => b.classList.toggle("active", b.dataset.view === view));
+    $$(".nav-item[data-view]").forEach((b) => b.classList.toggle("active", b.dataset.view === view));
+    navMoreBtn?.classList.toggle("active", TOOL_VIEWS.has(view));
+    closeToolsMenu();
     $$(".view").forEach((s) => s.classList.toggle("active", s.id === `view-${view}`));
     if (view === "catalog") { loadCatalog(); loadFixedIncome(); }
     if (view === "compare") loadCompare();
@@ -326,7 +345,7 @@
     if (view === "backtest") initBacktestView();
     window.scrollTo({ top: 0, behavior: "smooth" });
   }
-  $$(".nav-item").forEach((btn) => btn.addEventListener("click", () => switchView(btn.dataset.view)));
+  $$(".nav-item[data-view]").forEach((btn) => btn.addEventListener("click", () => switchView(btn.dataset.view)));
   $("#brandHome").addEventListener("click", () => switchView("search"));
   // Restore persisted theme & currency toggle
   const savedTheme = localStorage.getItem("fm_theme");
@@ -857,16 +876,19 @@
           <div class="kpi-cell"><div class="lbl">Min Ticket</div><div class="val">${fmtINR(ev.minimum_investment_inr)}</div></div>
         </div>
 
-        <div class="breakdown-grid">
-          ${barDefs.map(([lbl, val]) => `<div class="bar-item"><div class="bar-top"><span>${lbl}</span><span>${Math.round(val * 100)}%</span></div><div class="bar-track"><div class="bar-fill" style="width:${Math.round(val * 100)}%"></div></div></div>`).join("")}
-        </div>
-
-        <ul class="reasons-list">${(item.reasons || []).slice(0, 3).map((r) => `<li>${esc(localizeCurrencyText(r))}</li>`).join("")}</ul>
-
-        <div class="pill-row">
-          ${(item.matched_attributes || []).slice(0, 3).map((m) => `<span class="badge badge-ok">✓ ${esc(localizeCurrencyText(m))}</span>`).join("")}
-          ${(item.mismatched_attributes || []).slice(0, 2).map((m) => `<span class="badge badge-warn">△ ${esc(localizeCurrencyText(m))}</span>`).join("")}
-        </div>
+        <details class="why-details">
+          <summary>Why this matched <span class="why-caret">▾</span></summary>
+          <div class="why-body">
+            <div class="breakdown-grid">
+              ${barDefs.map(([lbl, val]) => `<div class="bar-item"><div class="bar-top"><span>${lbl}</span><span>${Math.round(val * 100)}%</span></div><div class="bar-track"><div class="bar-fill" style="width:${Math.round(val * 100)}%"></div></div></div>`).join("")}
+            </div>
+            <ul class="reasons-list">${(item.reasons || []).slice(0, 3).map((r) => `<li>${esc(localizeCurrencyText(r))}</li>`).join("")}</ul>
+            <div class="pill-row">
+              ${(item.matched_attributes || []).slice(0, 3).map((m) => `<span class="badge badge-ok">✓ ${esc(localizeCurrencyText(m))}</span>`).join("")}
+              ${(item.mismatched_attributes || []).slice(0, 2).map((m) => `<span class="badge badge-warn">△ ${esc(localizeCurrencyText(m))}</span>`).join("")}
+            </div>
+          </div>
+        </details>
 
         <div class="opp-footer">
           <span class="muted small mono">${esc(item.data_source || item.source_format)}</span>

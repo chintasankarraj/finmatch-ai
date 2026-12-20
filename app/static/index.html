@@ -43,18 +43,25 @@
         <button class="nav-item" data-view="catalog">
           Markets <span class="nav-badge" id="navCatalogCount">0</span>
         </button>
-        <button class="nav-item" data-view="compare">
-          Compare <span class="nav-badge accent" id="navCompareCount">0</span>
-        </button>
+        <button class="nav-item" data-view="portfolio">Portfolio</button>
+        <button class="nav-item" data-view="goals">Goals</button>
         <button class="nav-item" data-view="watchlist">
           Watchlist <span class="nav-badge" id="navWatchCount">0</span>
         </button>
-        <button class="nav-item" data-view="portfolio">Portfolio</button>
-        <button class="nav-item" data-view="goals">Goals</button>
-        <button class="nav-item" data-view="backtest">Backtest</button>
-        <button class="nav-item" data-view="profiler">Risk Quiz</button>
-        <button class="nav-item" data-view="ingest">Upload PDF</button>
-        <button class="nav-item" data-view="analytics">Analytics</button>
+        <div class="nav-more" id="navMoreWrap">
+          <button type="button" class="nav-item nav-more-btn" id="navMoreBtn" aria-expanded="false" aria-haspopup="true">
+            Tools <span class="nav-caret">▾</span>
+          </button>
+          <div class="nav-dropdown hidden" id="navToolsMenu" role="menu">
+            <button type="button" class="nav-item dd-item" data-view="compare">
+              <span>Compare</span><span class="nav-badge accent" id="navCompareCount">0</span>
+            </button>
+            <button type="button" class="nav-item dd-item" data-view="backtest"><span>Backtest</span></button>
+            <button type="button" class="nav-item dd-item" data-view="profiler"><span>Risk Quiz</span></button>
+            <button type="button" class="nav-item dd-item" data-view="ingest"><span>Upload PDF</span></button>
+            <button type="button" class="nav-item dd-item" data-view="analytics"><span>Analytics</span></button>
+          </div>
+        </div>
       </nav>
 
       <div class="nav-actions">
@@ -72,17 +79,17 @@
 
     <!-- ================= VIEW 1: LIVE SEARCH ================= -->
     <section class="view active" id="view-search">
-      <div class="hero-block">
-        <div class="hero-eyebrow">
-          <span class="pulse-dot"></span>
-          <span id="healthStatus">Connected to live AMFI &amp; Yahoo Finance feeds</span>
+      <div class="hero-block compact-hero">
+        <div class="hero-top-row">
+          <div>
+            <h1 class="hero-heading">Discover live investments</h1>
+            <p class="hero-lead">Screen Indian mutual funds, NSE ETFs, US stocks, and uploaded PDFs — transparent math, zero guarantees.</p>
+          </div>
+          <div class="hero-eyebrow">
+            <span class="pulse-dot"></span>
+            <span id="healthStatus">Connected to live feeds</span>
+          </div>
         </div>
-        <h1 class="hero-heading">
-          Discover investments built for <span class="grad">your exact goals.</span>
-        </h1>
-        <p class="hero-lead">
-          Ask in plain English across live Indian mutual funds, NSE ETFs, US stocks &amp; ETFs, and uploaded PDF factsheets — ranked with transparent math and strict fiduciary guardrails.
-        </p>
 
         <div class="search-shell">
           <form id="searchForm" class="search-form">
