@@ -5,7 +5,9 @@ Converts unstructured user financial queries into structured, normalized
 constraints and preferences for candidate retrieval and downstream ranking.
 """
 
-from typing import Optional, List, Dict, Any
+from __future__ import annotations
+
+from typing import Optional, List, Dict, Any, Tuple
 from dataclasses import dataclass, field, asdict
 import re
 
