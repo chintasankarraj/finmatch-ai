@@ -463,9 +463,10 @@
     const tiles = picks.map(({ label, item }) => {
       const c = item.cagr_1y_pct;
       const cls = c == null ? "muted" : c >= 0 ? "cagr-pos" : "cagr-neg";
+      const tone = c == null ? "tone-fx" : c >= 0 ? "tone-up" : "tone-dn";
       const chg = c == null ? "Live" : `${c >= 0 ? "▲" : "▼"} ${Math.abs(c).toFixed(1)}% (1Y)`;
       return `
-        <button type="button" class="pulse-tile" data-pulse-open="${esc(item.opportunity_id)}">
+        <button type="button" class="pulse-tile ${tone}" data-pulse-open="${esc(item.opportunity_id)}">
           <div style="min-width:0">
             <div class="pt-kicker">${esc(label)}</div>
             <div class="pt-val">${fmtPricePlain(item)}</div>
@@ -477,7 +478,7 @@
 
     // 4th tile: Live USD/INR FX & Catalog count
     tiles.push(`
-      <button type="button" class="pulse-tile" id="pulseMarketsBtn">
+      <button type="button" class="pulse-tile tone-fx" id="pulseMarketsBtn">
         <div style="min-width:0">
           <div class="pt-kicker">USD / INR · Live FX</div>
           <div class="pt-val">₹${Number(state.fxRate || 85).toFixed(2)}</div>
@@ -2149,15 +2150,31 @@
     card.style.setProperty("--my", `${(e.clientY - r.top).toFixed(0)}px`);
   }, { passive: true });
 
+  // Razor-thin top scroll progress bar
+  const spBar = $("#scrollProgress");
+  if (spBar) {
+    const updateProgress = () => {
+      const doc = document.documentElement;
+      const max = Math.max(1, doc.scrollHeight - doc.clientHeight);
+      const pct = Math.min(100, Math.max(0, (doc.scrollTop / max) * 100));
+      spBar.style.width = `${pct.toFixed(1)}%`;
+    };
+    window.addEventListener("scroll", updateProgress, { passive: true });
+    updateProgress();
+  }
+
   // Power-user keyboard shortcuts: "/" focuses search, "Escape" closes overlays
   document.addEventListener("keydown", (e) => {
     const tag = (document.activeElement?.tagName || "").toLowerCase();
     const typing = tag === "input" || tag === "textarea" || tag === "select";
     if (e.key === "/" && !typing && !e.ctrlKey && !e.metaKey && !e.altKey) {
       e.preventDefault();
+      e.stopPropagation();
       if (state.view !== "search") switchView("search");
-      $("#queryInput")?.focus();
-      $("#queryInput")?.select();
+      requestAnimationFrame(() => {
+        $("#queryInput")?.focus();
+        $("#queryInput")?.select();
+      });
     } else if (e.key === "Escape") {
       $("#docModal")?.classList.add("hidden");
       $("#authBackdrop")?.classList.add("hidden");
