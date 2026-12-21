@@ -15,6 +15,7 @@
     lastPortfolioAllocs: [],
     btIds: ["Y-NIFTYBEES_NS", "Y-GOLDBEES_NS", "Y-SPY"],
     btPeriod: "3y",
+    sparkPeriod: "1y",
     currency: localStorage.getItem("fm_currency") || "INR",
     fxRate: 92.31,
     authToken: localStorage.getItem("fm_token") || "",
@@ -160,6 +161,17 @@
   function marketBadge(mkt) {
     const [lbl, cls] = MARKET_LABELS[mkt] || ["Uploaded", "badge-neutral"];
     return `<span class="badge ${cls}">${esc(lbl)}</span>`;
+  }
+
+  function getSparklineForPeriod(rec, period = state.sparkPeriod) {
+    if (!rec) return { points: [], label: "1Y TREND" };
+    if (period === "5y" && Array.isArray(rec.sparkline_5y) && rec.sparkline_5y.length >= 2) {
+      return { points: rec.sparkline_5y, label: "5Y TREND" };
+    }
+    if (period === "3y" && Array.isArray(rec.sparkline_3y) && rec.sparkline_3y.length >= 2) {
+      return { points: rec.sparkline_3y, label: "3Y TREND" };
+    }
+    return { points: rec.sparkline || [], label: period === "1y" ? "1Y TREND" : "1Y (short hist)" };
   }
 
   // Gradient Area Sparkline with live endpoint pulse dot
@@ -354,7 +366,7 @@
     if (view === "catalog") { loadCatalog(); loadFixedIncome(); }
     if (view === "compare") loadCompare();
     if (view === "watchlist") loadWatchlistView();
-    if (view === "goals") loadSavedGoals();
+    if (view === "goals") { loadSavedGoals(); updateStepUpSip(); }
     if (view === "analytics") loadAnalytics();
     if (view === "backtest") initBacktestView();
     window.scrollTo({ top: 0, behavior: "smooth" });
@@ -585,7 +597,7 @@
           <div class="metric-mini"><div class="lbl">Volatility · Ratio</div><div class="val">${fmtPct(o.volatility_pct)} · ${ratio != null ? ratio.toFixed(2) : "—"}</div></div>
           <div class="metric-mini"><div class="lbl">Max Drawdown</div><div class="val">${o.max_drawdown_pct != null ? "-" + Number(o.max_drawdown_pct).toFixed(2) + "%" : "—"}</div></div>
         </div>
-        ${o.sparkline && o.sparkline.length > 1 ? `<div style="background:var(--surface-sub);border:1px solid var(--border);border-radius:14px;padding:16px;margin-bottom:14px"><div class="panel-header" style="margin-bottom:8px"><span class="muted small" style="font-family:var(--font-mono)">1-Year Historical Price / NAV Curve · As of ${esc(o.price_date || "latest")}</span>${o.data_source === "amfi_mfapi" || o.data_source === "yahoo_finance" ? `<button type="button" class="btn-ghost btn-sm" id="modalOpenBacktestBtn">📈 1Y / 3Y / 5Y Chart →</button>` : ""}</div>${renderAreaSparkline(o.sparkline, 660, 120, true)}</div>` : ""}
+        ${o.sparkline && o.sparkline.length > 1 ? `<div style="background:var(--surface-sub);border:1px solid var(--border);border-radius:14px;padding:16px;margin-bottom:14px"><div class="panel-header" style="margin-bottom:8px;flex-wrap:wrap;gap:8px"><span class="muted small" id="modalSparkTitle" style="font-family:var(--font-mono)">1-Year Historical Price / NAV Curve · As of ${esc(o.price_date || "latest")}</span><div style="display:flex;gap:6px;align-items:center"><div class="segmented" id="modalSparkToggle"><button type="button" class="seg-btn active" data-msp="1y">1Y</button><button type="button" class="seg-btn" data-msp="3y">3Y</button><button type="button" class="seg-btn" data-msp="5y">5Y</button></div>${o.data_source === "amfi_mfapi" || o.data_source === "yahoo_finance" ? `<button type="button" class="btn-ghost btn-sm" id="modalOpenBacktestBtn">📈 Full Chart →</button>` : ""}</div></div><div id="modalSparkSvg">${renderAreaSparkline(o.sparkline, 660, 120, true)}</div></div>` : ""}
 
         <div class="sip-box">
           <div class="panel-header" style="margin-bottom:10px">
@@ -617,6 +629,18 @@
         <h4 class="muted small" style="margin:8px 0 6px;text-transform:uppercase;letter-spacing:0.06em">Live Record / Extracted Source</h4>
         <pre class="raw-pre">${esc(o.raw_text || "(No source text)")}</pre>`;
       openModal(o.name, `${o.opportunity_id} · ${o.category}`, body);
+      $$("#modalSparkToggle .seg-btn").forEach((b) =>
+        b.addEventListener("click", () => {
+          $$("#modalSparkToggle .seg-btn").forEach((x) => x.classList.remove("active"));
+          b.classList.add("active");
+          const p = b.dataset.msp;
+          const sp = getSparklineForPeriod(o, p);
+          const svgBox = $("#modalSparkSvg");
+          const titleEl = $("#modalSparkTitle");
+          if (svgBox) svgBox.innerHTML = renderAreaSparkline(sp.points, 660, 120, true);
+          if (titleEl) titleEl.textContent = `${p.toUpperCase()} Historical Price / NAV Curve · ${sp.label === "1Y (short hist)" ? "1Y available" : "As of " + (o.price_date || "latest")}`;
+        })
+      );
       $("#modalOpenBacktestBtn")?.addEventListener("click", () => {
         $("#docModal").classList.add("hidden");
         state.btIds = [o.opportunity_id];
@@ -910,8 +934,7 @@
             <div class="price-sub">${item.currency === "USD" && item.latest_price_inr ? `≈ ${fmtINR(item.latest_price_inr)} · ` : ""}As of ${esc(item.price_date || "uploaded")}</div>
           </div>
           <div class="spark-box">
-            ${renderAreaSparkline(item.sparkline, 134, 42, true)}
-            <div class="spark-caption">1Y TREND</div>
+            ${(() => { const sp = getSparklineForPeriod(item); return `${renderAreaSparkline(sp.points, 134, 42, true)}<div class="spark-caption">${sp.label}</div>`; })()}
           </div>
         </div>
 
@@ -1249,7 +1272,7 @@
     const rows = [
       ["Market", (o) => marketBadge(o.market)],
       ["Live Price / NAV", (o) => `<span class="mono">${fmtPrice(o)}</span>`],
-      ["1Y Trend", (o) => renderAreaSparkline(o.sparkline, 128, 36, true)],
+      [`${state.sparkPeriod.toUpperCase()} Trend`, (o) => { const sp = getSparklineForPeriod(o); return renderAreaSparkline(sp.points, 128, 36, true); }],
       ["Trailing 1Y CAGR", (o) => `<span class="mono ${o.cagr_1y_pct >= 0 ? "cagr-pos" : "cagr-neg"}">${fmtPct(o.cagr_1y_pct, true)}</span>`, hi.highest_return_id, "Top"],
       ["Trailing 3Y CAGR", (o) => `<span class="mono ${o.cagr_3y_pct >= 0 ? "cagr-pos" : "cagr-neg"}">${fmtPct(o.cagr_3y_pct, true)}</span>`],
       ["Trailing 5Y CAGR", (o) => `<span class="mono ${o.cagr_5y_pct >= 0 ? "cagr-pos" : "cagr-neg"}">${fmtPct(o.cagr_5y_pct, true)}</span>`],
@@ -1261,10 +1284,17 @@
       ["As-Of Date", (o) => `<span class="mono">${esc(o.price_date || "uploaded")}</span>`],
     ];
     state.lastCompareItems = opps;
-    box.innerHTML = `<div class="panel-header"><h3>Comparing ${opps.length} Live Instruments</h3><div style="display:flex;gap:6px;flex-wrap:wrap"><button class="btn-primary btn-sm" id="compareToBacktestBtn">📈 1Y / 3Y / 5Y Chart →</button><button class="btn-ghost btn-sm" id="exportCompareCsvBtn">↓ CSV</button><button class="btn-ghost btn-sm" id="clearCompareBtn">Clear</button></div></div>
+    box.innerHTML = `<div class="panel-header"><h3>Comparing ${opps.length} Live Instruments</h3><div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center"><div class="segmented" id="cmpSparkToggle"><button type="button" class="seg-btn ${state.sparkPeriod === "1y" ? "active" : ""}" data-csp="1y">1Y</button><button type="button" class="seg-btn ${state.sparkPeriod === "3y" ? "active" : ""}" data-csp="3y">3Y</button><button type="button" class="seg-btn ${state.sparkPeriod === "5y" ? "active" : ""}" data-csp="5y">5Y</button></div><button class="btn-primary btn-sm" id="compareToBacktestBtn">📈 1Y / 3Y / 5Y Chart →</button><button class="btn-ghost btn-sm" id="exportCompareCsvBtn">↓ CSV</button><button class="btn-ghost btn-sm" id="clearCompareBtn">Clear</button></div></div>
       <div class="table-scroll"><table class="data-table"><thead><tr><th>Metric</th>${opps.map((o) => `<th>${esc(o.name)}<div class="muted mono" style="font-weight:400;text-transform:none">${esc(o.opportunity_id)}</div></th>`).join("")}</tr></thead><tbody>
       ${rows.map(([lbl, fn, bestId, tag]) => `<tr><td><strong>${lbl}</strong></td>${opps.map((o) => `<td class="${bestId === o.opportunity_id ? "best-cell" : ""}">${fn(o)} ${bestId === o.opportunity_id ? `<span class="badge badge-ok" style="margin-left:4px">${tag}</span>` : ""}</td>`).join("")}</tr>`).join("")}
       </tbody></table></div>`;
+    $$("#cmpSparkToggle .seg-btn").forEach((b) =>
+      b.addEventListener("click", () => {
+        state.sparkPeriod = b.dataset.csp;
+        $$("#sparkPeriodSelector .seg-btn").forEach((x) => x.classList.toggle("active", x.dataset.sp === state.sparkPeriod));
+        loadCompare();
+      })
+    );
     $("#compareToBacktestBtn")?.addEventListener("click", () => {
       state.btIds = opps.filter((o) => o.data_source === "amfi_mfapi" || o.data_source === "yahoo_finance").map((o) => o.opportunity_id).slice(0, 4);
       state.btPeriod = "5y";
@@ -2280,6 +2310,87 @@
     syncSearchClear();
     inp.focus();
   });
+
+  // Search sparkline period toggle (1Y | 3Y | 5Y)
+  $$("#sparkPeriodSelector .seg-btn").forEach((b) =>
+    b.addEventListener("click", () => {
+      state.sparkPeriod = b.dataset.sp;
+      $$("#sparkPeriodSelector .seg-btn").forEach((x) => x.classList.toggle("active", x.dataset.sp === state.sparkPeriod));
+      if (state.lastSearchResponse) renderSearchResults(state.lastSearchResponse);
+    })
+  );
+
+  // Interactive Step-Up SIP Wealth Calculator (client-side, zero tokens)
+  function renderStepUpSVG(flatPts, stepPts, w = 520, h = 150) {
+    if (!stepPts || stepPts.length < 2) return "";
+    const padL = 54, padR = 14, padT = 14, padB = 26;
+    const plotW = w - padL - padR, plotH = h - padT - padB;
+    const maxV = Math.max(...stepPts, ...flatPts, 1) * 1.08;
+    const xOf = (i) => padL + (i / (stepPts.length - 1)) * plotW;
+    const yOf = (v) => padT + plotH - (v / maxV) * plotH;
+    const pathOf = (arr) => arr.map((v, i) => `${i === 0 ? "M" : "L"}${xOf(i).toFixed(1)},${yOf(v).toFixed(1)}`).join(" ");
+    const sLine = pathOf(stepPts);
+    const sArea = `${sLine} L${xOf(stepPts.length - 1).toFixed(1)},${padT + plotH} L${xOf(0).toFixed(1)},${padT + plotH} Z`;
+    const fLine = pathOf(flatPts);
+    let grid = "";
+    for (let t = 0; t <= 3; t++) {
+      const val = (maxV * t) / 3;
+      const y = yOf(val);
+      const lbl = val >= 1e7 ? `₹${(val / 1e7).toFixed(1)}Cr` : val >= 1e5 ? `₹${(val / 1e5).toFixed(0)}L` : fmtINR(val);
+      grid += `<line x1="${padL}" y1="${y}" x2="${w - padR}" y2="${y}" stroke="rgba(148,163,184,0.14)" />`;
+      grid += `<text x="${padL - 6}" y="${y + 3}" text-anchor="end" font-family="JetBrains Mono, monospace" font-size="8.5" fill="#76889d">${lbl}</text>`;
+    }
+    return `<svg viewBox="0 0 ${w} ${h}" width="100%" height="${h}">${grid}<path d="${sArea}" fill="rgba(16,185,129,0.16)" /><path d="${sLine}" fill="none" stroke="#10b981" stroke-width="2.2" /><path d="${fLine}" fill="none" stroke="#60a5fa" stroke-width="1.6" stroke-dasharray="4 3" /><text x="${padL}" y="${h - 6}" font-family="JetBrains Mono, monospace" font-size="8.5" fill="#76889d">Y0</text><text x="${w - padR}" y="${h - 6}" text-anchor="end" font-family="JetBrains Mono, monospace" font-size="8.5" fill="#76889d">Y${stepPts.length - 1}</text></svg>`;
+  }
+
+  function updateStepUpSip() {
+    const out = $("#stepUpResult");
+    if (!out) return;
+    const baseSip = Math.max(500, Number($("#suMonthly")?.value) || 10000);
+    const stepPct = Math.max(0, Math.min(25, Number($("#suStep")?.value) || 0));
+    const annRate = Math.max(1, Math.min(30, Number($("#suRate")?.value) || 12));
+    const years = Math.max(1, Math.min(35, Number($("#suYears")?.value) || 15));
+    $("#suStepVal").textContent = `${stepPct}%`;
+    $("#suRateVal").textContent = `${annRate.toFixed(1)}%`;
+    $("#suYearsVal").textContent = `${years} yrs`;
+
+    const r = annRate / 100 / 12;
+    let flatBal = 0, flatInv = 0, stepBal = 0, stepInv = 0;
+    const flatPts = [0], stepPts = [0];
+    let curSip = baseSip;
+    for (let y = 1; y <= years; y++) {
+      for (let m = 0; m < 12; m++) {
+        flatBal = (flatBal + baseSip) * (1 + r);
+        flatInv += baseSip;
+        stepBal = (stepBal + curSip) * (1 + r);
+        stepInv += curSip;
+      }
+      flatPts.push(flatBal);
+      stepPts.push(stepBal);
+      curSip *= (1 + stepPct / 100);
+    }
+    const extra = Math.max(0, stepBal - flatBal);
+    out.innerHTML = `
+      <div class="scenario-grid" style="margin-bottom:0">
+        <div class="scenario-card"><div class="sc-lbl">Flat SIP Corpus</div><div class="sc-sip">${fmtINR(flatBal)}</div><div class="sc-sub">Invested: ${fmtINR(flatInv)}</div></div>
+        <div class="scenario-card base"><div class="sc-lbl">Step-Up (+${stepPct}%/yr)</div><div class="sc-sip cagr-pos">${fmtINR(stepBal)}</div><div class="sc-sub">Invested: ${fmtINR(stepInv)}</div></div>
+        <div class="scenario-card"><div class="sc-lbl">Extra Wealth</div><div class="sc-sip cagr-pos">+${fmtINR(extra)}</div><div class="sc-sub">Final SIP: ${fmtINR(curSip / (1 + stepPct / 100))}/mo</div></div>
+      </div>
+      <div style="background:var(--surface-sub);border:1px solid var(--border);border-radius:12px;padding:12px">
+        <div class="bt-legend" style="margin-bottom:6px">
+          <span class="bt-leg-item"><span class="bt-swatch" style="background:#10b981"></span>Step-Up SIP</span>
+          <span class="bt-leg-item"><span class="bt-swatch" style="background:#60a5fa"></span>Flat SIP</span>
+        </div>
+        ${renderStepUpSVG(flatPts, stepPts)}
+      </div>`;
+  }
+  ["#suMonthly", "#suStep", "#suRate", "#suYears"].forEach((s) => $(s)?.addEventListener("input", updateStepUpSip));
+  $$("[data-su-preset]").forEach((b) =>
+    b.addEventListener("click", () => {
+      $("#suStep").value = b.dataset.suPreset;
+      updateStepUpSip();
+    })
+  );
 
   // Boot
   checkSession().then(() => {

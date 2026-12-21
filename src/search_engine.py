@@ -600,6 +600,8 @@ class FinMatchSearchEngine:
             d["volatility_pct"] = src.get("volatility_pct")
             d["max_drawdown_pct"] = src.get("max_drawdown_pct")
             d["sparkline"] = src.get("sparkline", [])
+            d["sparkline_3y"] = src.get("sparkline_3y", [])
+            d["sparkline_5y"] = src.get("sparkline_5y", [])
             d["external_symbol"] = src.get("external_symbol")
             d["data_source"] = src.get("data_source", "manual")
             d["last_synced_at"] = src.get("last_synced_at")

@@ -85,6 +85,8 @@ class FinMatchDB:
                     volatility_pct REAL,
                     max_drawdown_pct REAL,
                     sparkline_json TEXT DEFAULT '[]',
+                    sparkline_3y_json TEXT DEFAULT '[]',
+                    sparkline_5y_json TEXT DEFAULT '[]',
                     external_symbol TEXT,
                     data_source TEXT DEFAULT 'manual',
                     last_synced_at TEXT,
@@ -188,6 +190,8 @@ class FinMatchDB:
                 ("volatility_pct", "REAL"),
                 ("max_drawdown_pct", "REAL"),
                 ("sparkline_json", "TEXT DEFAULT '[]'"),
+                ("sparkline_3y_json", "TEXT DEFAULT '[]'"),
+                ("sparkline_5y_json", "TEXT DEFAULT '[]'"),
                 ("external_symbol", "TEXT"),
                 ("data_source", "TEXT DEFAULT 'manual'"),
                 ("last_synced_at", "TEXT"),
@@ -249,6 +253,14 @@ class FinMatchDB:
                 spark = json.loads(raw_spark)
             except json.JSONDecodeError:
                 spark = []
+            try:
+                spark_3y = json.loads(row["sparkline_3y_json"] or "[]")
+            except (json.JSONDecodeError, KeyError, IndexError):
+                spark_3y = []
+            try:
+                spark_5y = json.loads(row["sparkline_5y_json"] or "[]")
+            except (json.JSONDecodeError, KeyError, IndexError):
+                spark_5y = []
             rec.update(
                 {
                     "raw_text": row["raw_text"] or "",
@@ -265,6 +277,8 @@ class FinMatchDB:
                     "volatility_pct": row["volatility_pct"],
                     "max_drawdown_pct": row["max_drawdown_pct"],
                     "sparkline": spark,
+                    "sparkline_3y": spark_3y,
+                    "sparkline_5y": spark_5y,
                     "external_symbol": row["external_symbol"],
                     "data_source": row["data_source"] or "manual",
                     "last_synced_at": row["last_synced_at"],
@@ -328,6 +342,10 @@ class FinMatchDB:
         c_hash = _content_hash(raw_text or json.dumps(record, sort_keys=True, default=str))
         spark = record.get("sparkline") or []
         spark_json = json.dumps(spark) if isinstance(spark, list) else str(spark)
+        spark_3y = record.get("sparkline_3y") or []
+        spark_3y_json = json.dumps(spark_3y) if isinstance(spark_3y, list) else str(spark_3y)
+        spark_5y = record.get("sparkline_5y") or []
+        spark_5y_json = json.dumps(spark_5y) if isinstance(spark_5y, list) else str(spark_5y)
 
         with self._connect() as conn:
             conn.execute(
@@ -340,9 +358,9 @@ class FinMatchDB:
                     content_hash, is_core,
                     market, currency, latest_price, latest_price_inr, price_date,
                     cagr_1y_pct, cagr_3y_pct, cagr_5y_pct, volatility_pct, max_drawdown_pct,
-                    sparkline_json, external_symbol, data_source, last_synced_at,
+                    sparkline_json, sparkline_3y_json, sparkline_5y_json, external_symbol, data_source, last_synced_at,
                     created_at, updated_at
-                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                 ON CONFLICT(opportunity_id) DO UPDATE SET
                     name = excluded.name,
                     provider = excluded.provider,
@@ -370,6 +388,8 @@ class FinMatchDB:
                     volatility_pct = excluded.volatility_pct,
                     max_drawdown_pct = excluded.max_drawdown_pct,
                     sparkline_json = excluded.sparkline_json,
+                    sparkline_3y_json = excluded.sparkline_3y_json,
+                    sparkline_5y_json = excluded.sparkline_5y_json,
                     external_symbol = excluded.external_symbol,
                     data_source = excluded.data_source,
                     last_synced_at = excluded.last_synced_at,
@@ -404,6 +424,8 @@ class FinMatchDB:
                     record.get("volatility_pct"),
                     record.get("max_drawdown_pct"),
                     spark_json,
+                    spark_3y_json,
+                    spark_5y_json,
                     record.get("external_symbol"),
                     record.get("data_source", "manual"),
                     record.get("last_synced_at", now),

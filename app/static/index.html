@@ -166,6 +166,11 @@
       <div id="parsedConstraintsPanel" class="constraint-bar hidden">
         <div class="constraint-chips" id="constraintChips"></div>
         <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
+          <div class="segmented" id="sparkPeriodSelector" title="Switch card &amp; compare trendline timeframe">
+            <button type="button" class="seg-btn active" data-sp="1y">1Y</button>
+            <button type="button" class="seg-btn" data-sp="3y">3Y</button>
+            <button type="button" class="seg-btn" data-sp="5y">5Y</button>
+          </div>
           <select id="searchSort" class="select select-sm" title="Sort live results">
             <option value="fit">Sort: Fit Score</option>
             <option value="cagr1y">Sort: 1Y CAGR ↓</option>
@@ -526,6 +531,46 @@
         </div>
         <div id="savedGoalsList">
           <p class="muted small">No saved goals yet. Calculate a goal above and click <strong>★ Save Goal</strong>.</p>
+        </div>
+      </div>
+
+      <!-- Interactive Step-Up SIP Calculator (Zero AI Tokens) -->
+      <div class="card" style="margin-top:18px">
+        <div class="panel-header">
+          <div>
+            <h3 style="margin:0">Step-Up SIP Wealth Calculator</h3>
+            <p class="muted small" style="margin:2px 0 0">Compare a flat monthly SIP against increasing your SIP every year (e.g. +10% after appraisals).</p>
+          </div>
+          <span class="meta-chip">Zero AI Tokens · Instant</span>
+        </div>
+        <div class="two-col" style="align-items:stretch">
+          <div class="stack-form">
+            <label class="field">
+              <span>Starting Monthly SIP (₹)</span>
+              <input type="number" id="suMonthly" class="input mono" value="10000" min="500" step="500" />
+            </label>
+            <div class="field-row">
+              <label class="field">
+                <span>Annual Step-Up: <strong id="suStepVal" class="mono" style="color:var(--accent)">10%</strong></span>
+                <input type="range" id="suStep" class="slider" min="0" max="25" step="1" value="10" />
+              </label>
+              <label class="field">
+                <span>Expected Return: <strong id="suRateVal" class="mono" style="color:var(--accent)">12.0%</strong></span>
+                <input type="range" id="suRate" class="slider" min="4" max="22" step="0.5" value="12" />
+              </label>
+            </div>
+            <label class="field">
+              <span>Investment Tenure: <strong id="suYearsVal" class="mono" style="color:var(--accent)">15 yrs</strong></span>
+              <input type="range" id="suYears" class="slider" min="1" max="35" value="15" />
+            </label>
+            <div style="display:flex;gap:6px;flex-wrap:wrap">
+              <button type="button" class="chip" data-su-preset="0">Flat (0%)</button>
+              <button type="button" class="chip" data-su-preset="5">+5% / yr</button>
+              <button type="button" class="chip" data-su-preset="10">+10% / yr</button>
+              <button type="button" class="chip" data-su-preset="15">+15% / yr</button>
+            </div>
+          </div>
+          <div id="stepUpResult" style="display:flex;flex-direction:column;justify-content:space-between;gap:12px"></div>
         </div>
       </div>
     </section>

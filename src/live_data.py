@@ -138,6 +138,8 @@ def _compute_metrics_from_series(
             "max_drawdown_pct": None,
             "risk": "Moderate",
             "sparkline": [round(p, 4) for _, p in clean],
+            "sparkline_3y": [],
+            "sparkline_5y": [],
         }
 
     end_dt, end_val = clean[-1]
@@ -200,6 +202,15 @@ def _compute_metrics_from_series(
                 max_dd = dd
     max_dd_pct = round(max_dd, 2)
 
+    # Trailing 3Y & 5Y windows for real multi-period sparkline toggle
+    cutoff_3y = end_dt.timestamp() - (365 * 3 + 2) * 86400
+    cutoff_5y = end_dt.timestamp() - (365 * 5 + 3) * 86400
+    window_3y = [p for d, p in clean if d.timestamp() >= cutoff_3y]
+    window_5y = [p for d, p in clean if d.timestamp() >= cutoff_5y]
+    span_years = (end_dt.timestamp() - clean[0][0].timestamp()) / (365.25 * 86400)
+    spark_3y = _downsample(window_3y, max_points=32) if span_years >= 1.5 and len(window_3y) >= 10 else []
+    spark_5y = _downsample(window_5y, max_points=32) if span_years >= 3.5 and len(window_5y) >= 10 else []
+
     risk = classify_risk_from_volatility(vol_pct)
     return {
         "latest_price": round(end_val, 4),
@@ -211,6 +222,8 @@ def _compute_metrics_from_series(
         "max_drawdown_pct": max_dd_pct,
         "risk": risk,
         "sparkline": _downsample(prices_1y, max_points=32),
+        "sparkline_3y": spark_3y,
+        "sparkline_5y": spark_5y,
     }
 
 
@@ -369,6 +382,8 @@ def fetch_amfi_scheme(
         "volatility_pct": metrics["volatility_pct"],
         "max_drawdown_pct": metrics["max_drawdown_pct"],
         "sparkline": metrics["sparkline"],
+        "sparkline_3y": metrics["sparkline_3y"],
+        "sparkline_5y": metrics["sparkline_5y"],
         "external_symbol": str(scheme_code),
         "data_source": "amfi_mfapi",
         "last_synced_at": synced_at,
@@ -410,7 +425,7 @@ def fetch_yahoo_instrument(
     """Fetches real price & 5Y history for any Indian/Global ETF or stock from Yahoo Finance."""
     sym = symbol.strip().upper()
     encoded = urllib.parse.quote(sym, safe="")
-    url = f"https://query1.finance.yahoo.com/v8/finance/chart/{encoded}?range=5y&interval=1d"
+    url = f"https://query1.finance.yahoo.com/v8/finance/chart/{encoded}?range=6y&interval=1d"
     payload = _http_get_json(url, timeout=14)
     results = (payload.get("chart") or {}).get("result") or []
     if not results:
@@ -508,6 +523,8 @@ def fetch_yahoo_instrument(
         "volatility_pct": metrics["volatility_pct"],
         "max_drawdown_pct": metrics["max_drawdown_pct"],
         "sparkline": metrics["sparkline"],
+        "sparkline_3y": metrics["sparkline_3y"],
+        "sparkline_5y": metrics["sparkline_5y"],
         "external_symbol": sym,
         "data_source": "yahoo_finance",
         "last_synced_at": synced_at,
