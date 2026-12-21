@@ -48,6 +48,15 @@ def _translate_sql_for_pg(sql: str) -> str:
     return out
 
 
+class _DualRow(dict):
+    """Supports both dict['col'] and sqlite3.Row-style row[0] indexing."""
+
+    def __getitem__(self, key: Any) -> Any:
+        if isinstance(key, int):
+            return list(self.values())[key]
+        return super().__getitem__(key)
+
+
 class _PgCursorWrapper:
     def __init__(self, cur: Any, lastrowid: Optional[int] = None):
         self._cur = cur
@@ -55,10 +64,11 @@ class _PgCursorWrapper:
         self.rowcount = cur.rowcount
 
     def fetchone(self) -> Any:
-        return self._cur.fetchone()
+        row = self._cur.fetchone()
+        return _DualRow(row) if isinstance(row, dict) else row
 
     def fetchall(self) -> List[Any]:
-        return self._cur.fetchall()
+        return [_DualRow(r) if isinstance(r, dict) else r for r in self._cur.fetchall()]
 
 
 class _PgConnWrapper:
