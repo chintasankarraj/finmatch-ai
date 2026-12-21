@@ -181,7 +181,11 @@ def create_app(
         return response
 
     effective_db_path = db_path or os.getenv("FINMATCH_DB_PATH") or None
-    db = FinMatchDB(db_path=effective_db_path) if effective_db_path else FinMatchDB()
+    db = (
+        FinMatchDB(db_path=effective_db_path, database_url="" if db_path is not None else None)
+        if effective_db_path
+        else FinMatchDB()
+    )
     secret_key = load_secret_key(
         secret_file=(Path(effective_db_path).parent / ".secret_key") if effective_db_path else None
     )
@@ -251,6 +255,7 @@ def create_app(
             "status": "ok",
             "version": "3.0.0",
             "mode": "real-time-live",
+            "db_backend": "postgres" if db._is_pg else "sqlite",
             "catalog_size": len(engine.opportunities),
             "providers": len(engine.known_providers),
             "categories": len(engine.known_categories),
@@ -269,6 +274,7 @@ def create_app(
         db_size_kb = round(db.db_path.stat().st_size / 1024.0, 1) if db.db_path.exists() else 0.0
         return {
             "version": "3.0.0",
+            "db_backend": "postgres" if db._is_pg else "sqlite",
             "uptime_seconds": round(time.time() - started_at, 1),
             "db_size_kb": db_size_kb,
             "registered_users": db.count_users(),

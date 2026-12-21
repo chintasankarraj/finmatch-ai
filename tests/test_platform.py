@@ -30,7 +30,7 @@ from app.main import create_app
 from src.auth import create_access_token, hash_password, verify_access_token, verify_password
 from src.backtest import _align_forward_fill, _compute_stats, _pearson
 from src.copilot import ask_copilot
-from src.database import FinMatchDB
+from src.database import FinMatchDB, _translate_sql_for_pg
 from src.fixed_income import get_fixed_income_comparison
 from src.holdings import audit_holdings_csv
 from src.ingest import ingest_content, ingest_pdf_base64
@@ -684,6 +684,14 @@ class TestLiveFastAPIEndpoints(unittest.TestCase):
         for t in threads:
             t.join(timeout=10)
         self.assertEqual(errors, [])
+
+        # 5. Postgres SQL translation layer
+        pg_ddl = _translate_sql_for_pg("CREATE TABLE t (id INTEGER PRIMARY KEY AUTOINCREMENT, x TEXT); SELECT * FROM t WHERE id = ?")
+        self.assertIn("SERIAL PRIMARY KEY", pg_ddl)
+        self.assertIn("%s", pg_ddl)
+        self.assertNotIn("?", pg_ddl)
+        pg_glob = _translate_sql_for_pg("DELETE FROM opportunities WHERE opportunity_id GLOB 'OPP[0-9][0-9][0-9]'")
+        self.assertIn("~ '^OPP[0-9]{3}$'", pg_glob)
 
         # Check /api/metrics + security headers
         req = urllib.request.Request(f"{self.base}/api/metrics")

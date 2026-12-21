@@ -13,6 +13,8 @@ services:
         value: "6"
       - key: FINMATCH_DB_PATH
         value: /app/outputs/finmatch.db
+      - key: DATABASE_URL
+        sync: false
       - key: GEMINI_API_KEY
         sync: false
       - key: TELEGRAM_BOT_TOKEN

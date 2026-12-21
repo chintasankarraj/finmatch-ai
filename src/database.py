@@ -10,6 +10,8 @@ from __future__ import annotations
 
 import hashlib
 import json
+import os
+import re
 import sqlite3
 from contextlib import contextmanager
 from datetime import datetime, timezone
@@ -28,16 +30,117 @@ def _content_hash(raw_text: str) -> str:
     return hashlib.sha256(raw_text.encode("utf-8", errors="ignore")).hexdigest()[:16]
 
 
-class FinMatchDB:
-    """Thread-safe SQLite repository backing the real-time FinMatch AI platform."""
+def _translate_sql_for_pg(sql: str) -> str:
+    """Translates SQLite parameter placeholders and minor syntax to PostgreSQL."""
+    out = sql.replace("?", "%s")
+    out = re.sub(
+        r"\bINTEGER\s+PRIMARY\s+KEY\s+AUTOINCREMENT\b",
+        "SERIAL PRIMARY KEY",
+        out,
+        flags=re.IGNORECASE,
+    )
+    out = re.sub(r"\bREAL\b", "DOUBLE PRECISION", out)
+    out = re.sub(
+        r"\bopportunity_id\s+GLOB\s+'OPP\[0-9\]\[0-9\]\[0-9\]'",
+        "opportunity_id ~ '^OPP[0-9]{3}$'",
+        out,
+    )
+    return out
 
-    def __init__(self, db_path: str | Path = DEFAULT_DB_PATH):
+
+class _PgCursorWrapper:
+    def __init__(self, cur: Any, lastrowid: Optional[int] = None):
+        self._cur = cur
+        self.lastrowid = lastrowid
+        self.rowcount = cur.rowcount
+
+    def fetchone(self) -> Any:
+        return self._cur.fetchone()
+
+    def fetchall(self) -> List[Any]:
+        return self._cur.fetchall()
+
+
+class _PgConnWrapper:
+    """Minimal sqlite3-compatible wrapper around a psycopg3 connection."""
+
+    def __init__(self, conn: Any):
+        self._conn = conn
+
+    def execute(self, sql: str, params: Tuple[Any, ...] | List[Any] = ()) -> _PgCursorWrapper:
+        pg_sql = _translate_sql_for_pg(sql)
+        low = pg_sql.lstrip().lower()
+        returning_id = (
+            low.startswith("insert into ")
+            and "returning " not in low
+            and "on conflict" not in low
+            and any(
+                tbl in low
+                for tbl in ("query_logs", "feedback", "users", "saved_queries", "price_alerts", "saved_goals")
+            )
+        )
+        if returning_id:
+            pg_sql = pg_sql.rstrip().rstrip(";") + " RETURNING id"
+        cur = self._conn.execute(pg_sql, params or None)
+        last_id = None
+        if returning_id:
+            row = cur.fetchone()
+            if row is not None:
+                last_id = int(row["id"] if isinstance(row, dict) else row[0])
+        return _PgCursorWrapper(cur, lastrowid=last_id)
+
+    def executescript(self, script: str) -> None:
+        for stmt in script.split(";"):
+            s = stmt.strip()
+            if s:
+                self._conn.execute(_translate_sql_for_pg(s))
+
+    def commit(self) -> None:
+        self._conn.commit()
+
+    def rollback(self) -> None:
+        self._conn.rollback()
+
+    def close(self) -> None:
+        self._conn.close()
+
+
+class FinMatchDB:
+    """Thread-safe SQLite / PostgreSQL repository backing the real-time FinMatch AI platform."""
+
+    def __init__(
+        self,
+        db_path: str | Path = DEFAULT_DB_PATH,
+        database_url: Optional[str] = None,
+    ):
+        raw_url = (database_url if database_url is not None else os.getenv("DATABASE_URL", "")).strip()
+        if raw_url.startswith("postgres://"):
+            raw_url = "postgresql://" + raw_url[len("postgres://"):]
+        self.database_url = raw_url if raw_url.startswith("postgresql://") else ""
+        self._is_pg = bool(self.database_url)
         self.db_path = Path(db_path)
-        self.db_path.parent.mkdir(parents=True, exist_ok=True)
+        if not self._is_pg:
+            self.db_path.parent.mkdir(parents=True, exist_ok=True)
         self._init_schema()
 
     @contextmanager
-    def _connect(self) -> Iterator[sqlite3.Connection]:
+    def _connect(self) -> Iterator[Any]:
+        if self._is_pg:
+            import psycopg
+            from psycopg.rows import dict_row
+
+            raw_conn = psycopg.connect(self.database_url, row_factory=dict_row, connect_timeout=10)
+            conn = _PgConnWrapper(raw_conn)
+            try:
+                yield conn
+                conn.commit()
+            except Exception:
+                conn.rollback()
+                raise
+            finally:
+                conn.close()
+            return
+
         conn = sqlite3.connect(str(self.db_path), timeout=15.0)
         conn.row_factory = sqlite3.Row
         try:
@@ -175,9 +278,17 @@ class FinMatchDB:
                 """
             )
             # Migrate older DB tables safely if missing new live-market columns
-            existing_cols = {
-                r["name"] for r in conn.execute("PRAGMA table_info(opportunities)").fetchall()
-            }
+            def _table_cols(tbl: str) -> set[str]:
+                if self._is_pg:
+                    rows = conn.execute(
+                        "SELECT column_name AS name FROM information_schema.columns WHERE table_name = ?",
+                        (tbl,),
+                    ).fetchall()
+                else:
+                    rows = conn.execute(f"PRAGMA table_info({tbl})").fetchall()
+                return {r["name"] for r in rows}
+
+            existing_cols = _table_cols("opportunities")
             migrations = [
                 ("market", "TEXT DEFAULT 'uploaded'"),
                 ("currency", "TEXT DEFAULT 'INR'"),
@@ -201,16 +312,16 @@ class FinMatchDB:
                     conn.execute(f"ALTER TABLE opportunities ADD COLUMN {col_name} {col_def}")
 
             # Safely migrate saved_queries, watchlist, price_alerts to include user_id scoping
-            sq_cols = {r["name"] for r in conn.execute("PRAGMA table_info(saved_queries)").fetchall()}
+            sq_cols = _table_cols("saved_queries")
             if "user_id" not in sq_cols:
                 conn.execute("ALTER TABLE saved_queries ADD COLUMN user_id TEXT NOT NULL DEFAULT 'guest'")
 
-            al_cols = {r["name"] for r in conn.execute("PRAGMA table_info(price_alerts)").fetchall()}
+            al_cols = _table_cols("price_alerts")
             if "user_id" not in al_cols:
                 conn.execute("ALTER TABLE price_alerts ADD COLUMN user_id TEXT NOT NULL DEFAULT 'guest'")
 
-            wl_cols = {r["name"] for r in conn.execute("PRAGMA table_info(watchlist)").fetchall()}
-            if "user_id" not in wl_cols:
+            wl_cols = _table_cols("watchlist")
+            if not self._is_pg and "user_id" not in wl_cols:
                 conn.executescript(
                     """
                     CREATE TABLE watchlist_new (
