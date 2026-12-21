@@ -118,6 +118,7 @@
     const arr = items.slice();
     if (sortKey === "cagr1y") arr.sort((a, b) => (b.cagr_1y_pct ?? -999) - (a.cagr_1y_pct ?? -999));
     else if (sortKey === "cagr3y") arr.sort((a, b) => (b.cagr_3y_pct ?? -999) - (a.cagr_3y_pct ?? -999));
+    else if (sortKey === "cagr5y") arr.sort((a, b) => (b.cagr_5y_pct ?? -999) - (a.cagr_5y_pct ?? -999));
     else if (sortKey === "vol") arr.sort((a, b) => (a.volatility_pct ?? 999) - (b.volatility_pct ?? 999));
     else if (sortKey === "ratio") arr.sort((a, b) => (returnVolRatio(b) ?? -999) - (returnVolRatio(a) ?? -999));
     else if (sortKey === "ticket") {
@@ -580,11 +581,11 @@
       const body = `
         <div class="metrics-row" style="margin-bottom:16px">
           <div class="metric-mini"><div class="lbl">Live Price / NAV</div><div class="val">${fmtPrice(o)}</div></div>
-          <div class="metric-mini"><div class="lbl">1Y / 3Y CAGR</div><div class="val">${fmtPct(o.cagr_1y_pct, true)} / ${fmtPct(o.cagr_3y_pct, true)}</div></div>
+          <div class="metric-mini"><div class="lbl">1Y / 3Y / 5Y CAGR</div><div class="val" style="font-size:0.86rem">${fmtPct(o.cagr_1y_pct, true)} · ${fmtPct(o.cagr_3y_pct, true)} · ${fmtPct(o.cagr_5y_pct, true)}</div></div>
           <div class="metric-mini"><div class="lbl">Volatility · Ratio</div><div class="val">${fmtPct(o.volatility_pct)} · ${ratio != null ? ratio.toFixed(2) : "—"}</div></div>
           <div class="metric-mini"><div class="lbl">Max Drawdown</div><div class="val">${o.max_drawdown_pct != null ? "-" + Number(o.max_drawdown_pct).toFixed(2) + "%" : "—"}</div></div>
         </div>
-        ${o.sparkline && o.sparkline.length > 1 ? `<div style="background:var(--surface-sub);border:1px solid var(--border);border-radius:14px;padding:16px;margin-bottom:14px"><div class="muted small" style="margin-bottom:8px;font-family:var(--font-mono)">1-Year Historical Price / NAV Curve · As of ${esc(o.price_date || "latest")}</div>${renderAreaSparkline(o.sparkline, 660, 120, true)}</div>` : ""}
+        ${o.sparkline && o.sparkline.length > 1 ? `<div style="background:var(--surface-sub);border:1px solid var(--border);border-radius:14px;padding:16px;margin-bottom:14px"><div class="panel-header" style="margin-bottom:8px"><span class="muted small" style="font-family:var(--font-mono)">1-Year Historical Price / NAV Curve · As of ${esc(o.price_date || "latest")}</span>${o.data_source === "amfi_mfapi" || o.data_source === "yahoo_finance" ? `<button type="button" class="btn-ghost btn-sm" id="modalOpenBacktestBtn">📈 1Y / 3Y / 5Y Chart →</button>` : ""}</div>${renderAreaSparkline(o.sparkline, 660, 120, true)}</div>` : ""}
 
         <div class="sip-box">
           <div class="panel-header" style="margin-bottom:10px">
@@ -616,6 +617,14 @@
         <h4 class="muted small" style="margin:8px 0 6px;text-transform:uppercase;letter-spacing:0.06em">Live Record / Extracted Source</h4>
         <pre class="raw-pre">${esc(o.raw_text || "(No source text)")}</pre>`;
       openModal(o.name, `${o.opportunity_id} · ${o.category}`, body);
+      $("#modalOpenBacktestBtn")?.addEventListener("click", () => {
+        $("#docModal").classList.add("hidden");
+        state.btIds = [o.opportunity_id];
+        state.btPeriod = "5y";
+        $$("#btPeriodSelector .seg-btn").forEach((x) => x.classList.toggle("active", x.dataset.period === "5y"));
+        switchView("backtest");
+        setTimeout(() => $("#backtestForm")?.requestSubmit(), 120);
+      });
 
       // Load live Google News RSS headlines asynchronously (zero Gemini tokens!)
       api(`/api/news?q=${encodeURIComponent(o.name)}`)
@@ -909,6 +918,7 @@
         <div class="kpi-strip">
           <div class="kpi-cell"><div class="lbl">1Y CAGR</div><div class="val ${c1Class}">${fmtPct(item.cagr_1y_pct, true)}</div></div>
           <div class="kpi-cell"><div class="lbl">3Y CAGR</div><div class="val">${fmtPct(item.cagr_3y_pct, true)}</div></div>
+          <div class="kpi-cell"><div class="lbl">5Y CAGR</div><div class="val">${fmtPct(item.cagr_5y_pct, true)}</div></div>
           <div class="kpi-cell"><div class="lbl">Volatility</div><div class="val">${fmtPct(item.volatility_pct)}</div></div>
           <div class="kpi-cell"><div class="lbl">Min Ticket</div><div class="val">${fmtINR(ev.minimum_investment_inr)}</div></div>
         </div>
@@ -1076,10 +1086,11 @@
     $("#catCategory").innerHTML = `<option value="">All Categories</option>` + data.vocabulary.categories.map((c) => `<option value="${esc(c)}" ${c === curCat ? "selected" : ""}>${esc(c)}</option>`).join("");
 
     const tbody = $("#catalogTableBody");
-    if (!items.length) return (tbody.innerHTML = `<tr><td colspan="11" style="text-align:center;padding:30px" class="muted">No live instruments match filters.</td></tr>`);
+    if (!items.length) return (tbody.innerHTML = `<tr><td colspan="12" style="text-align:center;padding:30px" class="muted">No live instruments match filters.</td></tr>`);
     tbody.innerHTML = items.map((o) => {
       const c1 = o.cagr_1y_pct == null ? "" : o.cagr_1y_pct >= 0 ? "cagr-pos" : "cagr-neg";
       const c3 = o.cagr_3y_pct == null ? "" : o.cagr_3y_pct >= 0 ? "cagr-pos" : "cagr-neg";
+      const c5 = o.cagr_5y_pct == null ? "" : o.cagr_5y_pct >= 0 ? "cagr-pos" : "cagr-neg";
       return `<tr>
         <td><button class="btn-ghost btn-sm ${state.compareIds.includes(o.opportunity_id) ? "active" : ""}" data-compare="${esc(o.opportunity_id)}">⇄</button></td>
         <td>${marketBadge(o.market)}</td>
@@ -1088,6 +1099,7 @@
         <td>${renderAreaSparkline(o.sparkline, 92, 26, false)}</td>
         <td class="mono ${c1}">${fmtPct(o.cagr_1y_pct, true)}</td>
         <td class="mono ${c3}">${fmtPct(o.cagr_3y_pct, true)}</td>
+        <td class="mono ${c5}">${fmtPct(o.cagr_5y_pct, true)}</td>
         <td class="mono">${fmtPct(o.volatility_pct)}</td>
         <td><span class="badge ${riskBadgeClass(o.risk)}">${esc(o.risk)}</span></td>
         <td><button class="btn-ghost btn-sm" data-watch="${esc(o.opportunity_id)}" title="Watch">☆</button> <button class="btn-ghost btn-sm" data-inspect="${esc(o.opportunity_id)}">View</button></td>
@@ -1112,8 +1124,8 @@
   $("#catExportCsvBtn")?.addEventListener("click", () => {
     downloadCSV(
       "finmatch_live_markets.csv",
-      ["ID", "Name", "Market", "Provider", "Category", "Currency", "Price", "Price_INR", "1Y_CAGR_Pct", "3Y_CAGR_Pct", "Volatility_Pct", "Max_DD_Pct", "Risk", "As_Of", "Source"],
-      state.lastCatalogItems.map((o) => [o.opportunity_id, o.name, o.market, o.provider, o.category, o.currency, o.latest_price, o.latest_price_inr, o.cagr_1y_pct, o.cagr_3y_pct, o.volatility_pct, o.max_drawdown_pct, o.risk, o.price_date, o.data_source])
+      ["ID", "Name", "Market", "Provider", "Category", "Currency", "Price", "Price_INR", "1Y_CAGR_Pct", "3Y_CAGR_Pct", "5Y_CAGR_Pct", "Volatility_Pct", "Max_DD_Pct", "Risk", "As_Of", "Source"],
+      state.lastCatalogItems.map((o) => [o.opportunity_id, o.name, o.market, o.provider, o.category, o.currency, o.latest_price, o.latest_price_inr, o.cagr_1y_pct, o.cagr_3y_pct, o.cagr_5y_pct, o.volatility_pct, o.max_drawdown_pct, o.risk, o.price_date, o.data_source])
     );
   });
   $("#catClearBtn").addEventListener("click", () => {
@@ -1239,7 +1251,8 @@
       ["Live Price / NAV", (o) => `<span class="mono">${fmtPrice(o)}</span>`],
       ["1Y Trend", (o) => renderAreaSparkline(o.sparkline, 128, 36, true)],
       ["Trailing 1Y CAGR", (o) => `<span class="mono ${o.cagr_1y_pct >= 0 ? "cagr-pos" : "cagr-neg"}">${fmtPct(o.cagr_1y_pct, true)}</span>`, hi.highest_return_id, "Top"],
-      ["Trailing 3Y CAGR", (o) => `<span class="mono">${fmtPct(o.cagr_3y_pct, true)}</span>`],
+      ["Trailing 3Y CAGR", (o) => `<span class="mono ${o.cagr_3y_pct >= 0 ? "cagr-pos" : "cagr-neg"}">${fmtPct(o.cagr_3y_pct, true)}</span>`],
+      ["Trailing 5Y CAGR", (o) => `<span class="mono ${o.cagr_5y_pct >= 0 ? "cagr-pos" : "cagr-neg"}">${fmtPct(o.cagr_5y_pct, true)}</span>`],
       ["Volatility (1Y)", (o) => `<span class="mono">${fmtPct(o.volatility_pct)}</span>`],
       ["Return / Vol Ratio", (o) => { const r = returnVolRatio(o); return `<span class="mono">${r != null ? r.toFixed(2) : "—"}</span>`; }],
       ["Max Drawdown", (o) => `<span class="mono">${o.max_drawdown_pct != null ? "-" + Number(o.max_drawdown_pct).toFixed(2) + "%" : "—"}</span>`],
@@ -1248,15 +1261,22 @@
       ["As-Of Date", (o) => `<span class="mono">${esc(o.price_date || "uploaded")}</span>`],
     ];
     state.lastCompareItems = opps;
-    box.innerHTML = `<div class="panel-header"><h3>Comparing ${opps.length} Live Instruments</h3><div style="display:flex;gap:6px"><button class="btn-ghost btn-sm" id="exportCompareCsvBtn">↓ CSV</button><button class="btn-ghost btn-sm" id="clearCompareBtn">Clear</button></div></div>
+    box.innerHTML = `<div class="panel-header"><h3>Comparing ${opps.length} Live Instruments</h3><div style="display:flex;gap:6px;flex-wrap:wrap"><button class="btn-primary btn-sm" id="compareToBacktestBtn">📈 1Y / 3Y / 5Y Chart →</button><button class="btn-ghost btn-sm" id="exportCompareCsvBtn">↓ CSV</button><button class="btn-ghost btn-sm" id="clearCompareBtn">Clear</button></div></div>
       <div class="table-scroll"><table class="data-table"><thead><tr><th>Metric</th>${opps.map((o) => `<th>${esc(o.name)}<div class="muted mono" style="font-weight:400;text-transform:none">${esc(o.opportunity_id)}</div></th>`).join("")}</tr></thead><tbody>
       ${rows.map(([lbl, fn, bestId, tag]) => `<tr><td><strong>${lbl}</strong></td>${opps.map((o) => `<td class="${bestId === o.opportunity_id ? "best-cell" : ""}">${fn(o)} ${bestId === o.opportunity_id ? `<span class="badge badge-ok" style="margin-left:4px">${tag}</span>` : ""}</td>`).join("")}</tr>`).join("")}
       </tbody></table></div>`;
+    $("#compareToBacktestBtn")?.addEventListener("click", () => {
+      state.btIds = opps.filter((o) => o.data_source === "amfi_mfapi" || o.data_source === "yahoo_finance").map((o) => o.opportunity_id).slice(0, 4);
+      state.btPeriod = "5y";
+      $$("#btPeriodSelector .seg-btn").forEach((x) => x.classList.toggle("active", x.dataset.period === "5y"));
+      switchView("backtest");
+      setTimeout(() => $("#backtestForm")?.requestSubmit(), 120);
+    });
     $("#exportCompareCsvBtn")?.addEventListener("click", () => {
       downloadCSV(
         "finmatch_comparison.csv",
-        ["ID", "Name", "Market", "Price", "1Y_CAGR_Pct", "3Y_CAGR_Pct", "Volatility_Pct", "Max_DD_Pct", "Risk", "Min_Ticket_INR"],
-        state.lastCompareItems.map((o) => [o.opportunity_id, o.name, o.market, o.latest_price, o.cagr_1y_pct, o.cagr_3y_pct, o.volatility_pct, o.max_drawdown_pct, o.risk, o.minimum_investment_inr])
+        ["ID", "Name", "Market", "Price", "1Y_CAGR_Pct", "3Y_CAGR_Pct", "5Y_CAGR_Pct", "Volatility_Pct", "Max_DD_Pct", "Risk", "Min_Ticket_INR"],
+        state.lastCompareItems.map((o) => [o.opportunity_id, o.name, o.market, o.latest_price, o.cagr_1y_pct, o.cagr_3y_pct, o.cagr_5y_pct, o.volatility_pct, o.max_drawdown_pct, o.risk, o.minimum_investment_inr])
       );
     });
     $("#clearCompareBtn").addEventListener("click", () => { state.compareIds = []; $("#navCompareCount").textContent = "0"; loadCompare(); });
@@ -2240,6 +2260,15 @@
       $("#cmdBackdrop")?.classList.add("hidden");
       $("#copilotDrawer")?.classList.add("hidden");
     }
+  });
+
+  // Shortcut from Search view to search all 10,000+ AMFI mutual funds in Markets
+  $("#jumpAmfiFinderBtn")?.addEventListener("click", () => {
+    switchView("catalog");
+    setTimeout(() => {
+      $("#mfSearchInput")?.scrollIntoView({ behavior: "smooth", block: "center" });
+      $("#mfSearchInput")?.focus();
+    }, 150);
   });
 
   // Search clear (×) button listener

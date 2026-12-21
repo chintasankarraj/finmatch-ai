@@ -1092,7 +1092,7 @@ body::after {
 /* Hairline KPI strip inside card */
 .kpi-strip {
   display: grid;
-  grid-template-columns: repeat(4, 1fr);
+  grid-template-columns: repeat(5, 1fr);
   gap: 0;
   border-top: 1px solid var(--border);
   border-bottom: 1px solid var(--border);
@@ -1996,6 +1996,16 @@ body::before {
 .opp-actions .btn-ghost.btn-sm {
   padding: 5px 10px;
   font-size: 0.75rem;
+}
+.chip-action {
+  color: var(--text) !important;
+  border-style: dashed !important;
+  border-color: var(--border-strong) !important;
+}
+.chip-action:hover {
+  border-style: solid !important;
+  border-color: var(--accent-border) !important;
+  color: var(--accent) !important;
 }
 
 /* Responsive tweak for Tools menu on narrow screens */

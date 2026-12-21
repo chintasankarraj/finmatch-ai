@@ -81,6 +81,7 @@ class FinMatchDB:
                     price_date TEXT,
                     cagr_1y_pct REAL,
                     cagr_3y_pct REAL,
+                    cagr_5y_pct REAL,
                     volatility_pct REAL,
                     max_drawdown_pct REAL,
                     sparkline_json TEXT DEFAULT '[]',
@@ -183,6 +184,7 @@ class FinMatchDB:
                 ("price_date", "TEXT"),
                 ("cagr_1y_pct", "REAL"),
                 ("cagr_3y_pct", "REAL"),
+                ("cagr_5y_pct", "REAL"),
                 ("volatility_pct", "REAL"),
                 ("max_drawdown_pct", "REAL"),
                 ("sparkline_json", "TEXT DEFAULT '[]'"),
@@ -259,6 +261,7 @@ class FinMatchDB:
                     "price_date": row["price_date"],
                     "cagr_1y_pct": row["cagr_1y_pct"],
                     "cagr_3y_pct": row["cagr_3y_pct"],
+                    "cagr_5y_pct": row["cagr_5y_pct"],
                     "volatility_pct": row["volatility_pct"],
                     "max_drawdown_pct": row["max_drawdown_pct"],
                     "sparkline": spark,
@@ -336,10 +339,10 @@ class FinMatchDB:
                     source_document, extraction_confidence, raw_text, source_format,
                     content_hash, is_core,
                     market, currency, latest_price, latest_price_inr, price_date,
-                    cagr_1y_pct, cagr_3y_pct, volatility_pct, max_drawdown_pct,
+                    cagr_1y_pct, cagr_3y_pct, cagr_5y_pct, volatility_pct, max_drawdown_pct,
                     sparkline_json, external_symbol, data_source, last_synced_at,
                     created_at, updated_at
-                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                 ON CONFLICT(opportunity_id) DO UPDATE SET
                     name = excluded.name,
                     provider = excluded.provider,
@@ -363,6 +366,7 @@ class FinMatchDB:
                     price_date = excluded.price_date,
                     cagr_1y_pct = excluded.cagr_1y_pct,
                     cagr_3y_pct = excluded.cagr_3y_pct,
+                    cagr_5y_pct = excluded.cagr_5y_pct,
                     volatility_pct = excluded.volatility_pct,
                     max_drawdown_pct = excluded.max_drawdown_pct,
                     sparkline_json = excluded.sparkline_json,
@@ -396,6 +400,7 @@ class FinMatchDB:
                     record.get("price_date"),
                     record.get("cagr_1y_pct"),
                     record.get("cagr_3y_pct"),
+                    record.get("cagr_5y_pct"),
                     record.get("volatility_pct"),
                     record.get("max_drawdown_pct"),
                     spark_json,

@@ -50,6 +50,28 @@ DEFAULT_AMFI_SCHEMES: List[Tuple[int, str, int, Tuple[float, float]]] = [
     (118989, "Mid Cap Equity", 500, (36.0, 84.0)),          # HDFC Mid Cap - Direct Growth
     (119775, "Mid Cap Equity", 500, (36.0, 84.0)),          # Kotak Mid Cap - Direct Growth
     (118778, "Small Cap Equity", 500, (60.0, 84.0)),        # Nippon India Small Cap - Direct Growth
+    # Expanded popular Direct-Growth AMCs (verified active 2026-12-18 with 5Y+ NAV history)
+    (120828, "Small Cap Equity", 1000, (60.0, 84.0)),       # Quant Small Cap - Direct Growth
+    (120843, "Flexi Cap Equity", 1000, (36.0, 60.0)),       # Quant Flexi Cap - Direct Growth
+    (147622, "Index Fund", 500, (36.0, 84.0)),              # Motilal Oswal Nifty Midcap 150 Index - Direct Growth
+    (147704, "Large & Mid Cap", 500, (36.0, 84.0)),         # Motilal Oswal Large and Midcap - Direct Growth
+    (118825, "Large Cap Equity", 1000, (36.0, 60.0)),       # Mirae Asset Large Cap - Direct Growth
+    (135781, "ELSS Tax Saver", 500, (36.0, 60.0)),          # Mirae Asset ELSS Tax Saver - Direct Growth
+    (118275, "Flexi Cap Equity", 1000, (36.0, 60.0)),       # Canara Robeco Flexi Cap - Direct Growth
+    (118269, "Large Cap Equity", 1000, (36.0, 60.0)),       # Canara Robeco Large Cap - Direct Growth
+    (119835, "Contra Equity", 500, (36.0, 84.0)),           # SBI Contra - Direct Growth
+    (125497, "Small Cap Equity", 500, (60.0, 84.0)),        # SBI Small Cap - Direct Growth
+    (118968, "Balanced Advantage", 500, (24.0, 60.0)),      # HDFC Balanced Advantage - Direct Growth
+    (119063, "Index Fund", 100, (36.0, 60.0)),              # HDFC Nifty 50 Index - Direct Growth
+    (120377, "Balanced Advantage", 500, (24.0, 60.0)),      # ICICI Pru Balanced Advantage - Direct Growth
+    (120594, "Sector Equity", 500, (36.0, 84.0)),           # ICICI Pru Technology - Direct Growth
+    (143341, "Index Fund", 500, (36.0, 60.0)),              # UTI Nifty Next 50 Index - Direct Growth
+    (148519, "Index Fund", 100, (60.0, 84.0)),              # Nippon India Nifty Smallcap 250 Index - Direct Growth
+    (118632, "Large Cap Equity", 100, (36.0, 60.0)),        # Nippon India Large Cap - Direct Growth
+    (118650, "Multi Cap Equity", 100, (36.0, 84.0)),        # Nippon India Multi Cap - Direct Growth
+    (145110, "Large & Mid Cap", 500, (36.0, 84.0)),         # Axis Large & Mid Cap - Direct Growth
+    (140175, "Large & Mid Cap", 500, (36.0, 84.0)),         # Edelweiss Large & Mid Cap - Direct Growth
+    (135800, "Sector Equity", 500, (36.0, 84.0)),           # Tata Digital India - Direct Growth
 ]
 
 # Curated verified Yahoo Finance symbols across India ETFs & Global/US ETFs/Stocks
@@ -111,6 +133,7 @@ def _compute_metrics_from_series(
             "price_date": clean[-1][0].strftime("%Y-%m-%d") if clean else None,
             "cagr_1y_pct": None,
             "cagr_3y_pct": None,
+            "cagr_5y_pct": None,
             "volatility_pct": None,
             "max_drawdown_pct": None,
             "risk": "Moderate",
@@ -143,6 +166,7 @@ def _compute_metrics_from_series(
 
     cagr_1y = _cagr(_find_nearest_before(365))
     cagr_3y = _cagr(_find_nearest_before(365 * 3))
+    cagr_5y = _cagr(_find_nearest_before(365 * 5))
 
     # Trailing 1-year window for volatility, drawdown, and sparkline
     cutoff_1y = end_dt.timestamp() - (366 * 86400)
@@ -182,6 +206,7 @@ def _compute_metrics_from_series(
         "price_date": end_dt.strftime("%Y-%m-%d"),
         "cagr_1y_pct": cagr_1y,
         "cagr_3y_pct": cagr_3y,
+        "cagr_5y_pct": cagr_5y,
         "volatility_pct": vol_pct,
         "max_drawdown_pct": max_dd_pct,
         "risk": risk,
@@ -283,9 +308,9 @@ def fetch_amfi_scheme(
         except (KeyError, ValueError, TypeError):
             continue
     dated.sort(key=lambda x: x[0])
-    # Keep last ~4 years for fast processing
-    if len(dated) > 1100:
-        dated = dated[-1100:]
+    # Keep last ~5.8 years for 1Y / 3Y / 5Y CAGR computation
+    if len(dated) > 1480:
+        dated = dated[-1480:]
 
     metrics = _compute_metrics_from_series(dated)
     name = str(meta["scheme_name"]).strip()
@@ -310,6 +335,7 @@ def fetch_amfi_scheme(
         f"Latest NAV: ₹{metrics['latest_price']} (as of {metrics['price_date']})\n"
         f"Trailing 1Y CAGR: {metrics['cagr_1y_pct']}%\n"
         f"Trailing 3Y CAGR: {metrics['cagr_3y_pct']}%\n"
+        f"Trailing 5Y CAGR: {metrics['cagr_5y_pct']}%\n"
         f"Annualized Volatility (1Y): {metrics['volatility_pct']}%\n"
         f"Max Drawdown (1Y): {metrics['max_drawdown_pct']}%\n"
         f"Source: AMFI India public feed via api.mfapi.in (synced {synced_at})\n"
@@ -339,6 +365,7 @@ def fetch_amfi_scheme(
         "price_date": metrics["price_date"],
         "cagr_1y_pct": metrics["cagr_1y_pct"],
         "cagr_3y_pct": metrics["cagr_3y_pct"],
+        "cagr_5y_pct": metrics["cagr_5y_pct"],
         "volatility_pct": metrics["volatility_pct"],
         "max_drawdown_pct": metrics["max_drawdown_pct"],
         "sparkline": metrics["sparkline"],
@@ -446,6 +473,7 @@ def fetch_yahoo_instrument(
         f"Currency: {currency}\n"
         f"Trailing 1Y CAGR: {metrics['cagr_1y_pct']}%\n"
         f"Trailing 3Y CAGR: {metrics['cagr_3y_pct']}%\n"
+        f"Trailing 5Y CAGR: {metrics['cagr_5y_pct']}%\n"
         f"Annualized Volatility (1Y): {metrics['volatility_pct']}%\n"
         f"Max Drawdown (1Y): {metrics['max_drawdown_pct']}%\n"
         f"Source: Yahoo Finance public chart API (synced {synced_at})\n"
@@ -476,6 +504,7 @@ def fetch_yahoo_instrument(
         "price_date": metrics["price_date"],
         "cagr_1y_pct": metrics["cagr_1y_pct"],
         "cagr_3y_pct": metrics["cagr_3y_pct"],
+        "cagr_5y_pct": metrics["cagr_5y_pct"],
         "volatility_pct": metrics["volatility_pct"],
         "max_drawdown_pct": metrics["max_drawdown_pct"],
         "sparkline": metrics["sparkline"],

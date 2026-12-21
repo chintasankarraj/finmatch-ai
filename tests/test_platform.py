@@ -645,6 +645,12 @@ class TestLiveFastAPIEndpoints(unittest.TestCase):
         self.assertIsNotNone(m["latest_price"])
         self.assertTrue(all(x == x and abs(x) < 1e9 for x in m["sparkline"]))
 
+        # 1b. 5Y CAGR computes accurately on 6-year series
+        s6 = [(datetime(2020, 1, 1) + timedelta(days=i * 7), 100.0 * (1.12 ** ((i * 7) / 365.25))) for i in range(320)]
+        m6 = _compute_metrics_from_series(s6)
+        self.assertIsNotNone(m6["cagr_5y_pct"])
+        self.assertAlmostEqual(m6["cagr_5y_pct"], 12.0, delta=0.5)
+
         # 2. Goal planner scenario ordering holds even at minimum 1% return
         low_plan = build_goal_plan(target_amount_inr=100000, years=5, expected_return_pct=1.0, adjust_for_inflation=False)
         self.assertLessEqual(low_plan["scenarios"]["conservative"]["annual_return_pct"], low_plan["scenarios"]["base"]["annual_return_pct"])

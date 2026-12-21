@@ -155,6 +155,7 @@
           <button class="chip" data-query="Show me gold ETF options for ₹50,000.">Gold ETFs</button>
           <button class="chip" data-query="ELSS tax saving mutual funds for 3 to 5 years.">Tax-Saving ELSS</button>
           <button class="chip" data-query="US tech stocks and AI ETFs like QQQ or Nvidia.">US Tech &amp; AI</button>
+          <button type="button" class="chip chip-action" id="jumpAmfiFinderBtn">+ Find any AMFI Mutual Fund →</button>
         </div>
 
         <div id="savedQueriesBar" class="saved-strip hidden"></div>
@@ -169,6 +170,7 @@
             <option value="fit">Sort: Fit Score</option>
             <option value="cagr1y">Sort: 1Y CAGR ↓</option>
             <option value="cagr3y">Sort: 3Y CAGR ↓</option>
+            <option value="cagr5y">Sort: 5Y CAGR ↓</option>
             <option value="vol">Sort: Lowest Risk</option>
             <option value="ratio">Sort: Return/Vol ↓</option>
             <option value="ticket">Sort: Lowest Ticket</option>
@@ -239,6 +241,7 @@
           <option value="default">Sort: Default</option>
           <option value="cagr1y">1Y CAGR ↓</option>
           <option value="cagr3y">3Y CAGR ↓</option>
+          <option value="cagr5y">5Y CAGR ↓</option>
           <option value="vol">Lowest Volatility</option>
           <option value="ratio">Return / Vol ↓</option>
         </select>
@@ -258,6 +261,7 @@
                 <th>1Y Trend</th>
                 <th>1Y CAGR</th>
                 <th>3Y CAGR</th>
+                <th>5Y CAGR</th>
                 <th>Volatility</th>
                 <th>Risk</th>
                 <th></th>

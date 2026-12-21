@@ -596,6 +596,7 @@ class FinMatchSearchEngine:
             d["price_date"] = src.get("price_date")
             d["cagr_1y_pct"] = src.get("cagr_1y_pct")
             d["cagr_3y_pct"] = src.get("cagr_3y_pct")
+            d["cagr_5y_pct"] = src.get("cagr_5y_pct")
             d["volatility_pct"] = src.get("volatility_pct")
             d["max_drawdown_pct"] = src.get("max_drawdown_pct")
             d["sparkline"] = src.get("sparkline", [])
