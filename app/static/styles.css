@@ -1448,7 +1448,7 @@ body::after {
 .svg-chart-wrap { width: 100%; overflow-x: auto; }
 
 /* Responsive */
-@media (max-width: 1320px) {
+@media (max-width: 960px) {
   .topnav-inner { flex-wrap: wrap; justify-content: space-between; }
   .nav-pills { order: 3; width: 100%; justify-content: center; }
 }

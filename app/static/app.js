@@ -543,7 +543,7 @@
       toast(`Sync failed: ${err.message}`);
     } finally {
       btn.disabled = false;
-      btn.textContent = "↻ Sync Live";
+      btn.textContent = "↻ Sync";
     }
   });
 
@@ -679,6 +679,8 @@
     }
   }
 
+  let coldStartTimer = null;
+  let coldStartTries = 0;
   async function refreshHealth() {
     try {
       const h = await api("/api/health");
@@ -693,6 +695,24 @@
       const metaEl = $("#topCatalogMeta");
       if (metaEl) metaEl.textContent = `${h.catalog_size} live · ${h.providers} providers`;
       const syncShort = h.last_synced_at ? h.last_synced_at.replace("T", " ").slice(0, 16) + " UTC" : "Not synced yet";
+      if (h.catalog_size === 0 && coldStartTries < 15) {
+        coldStartTries += 1;
+        $("#healthStatus").textContent = "Syncing live feeds…";
+        if (coldStartTimer) clearTimeout(coldStartTimer);
+        coldStartTimer = setTimeout(async () => {
+          await refreshHealth();
+          if (state.lastCatalogItems.length === 0) loadTickerTape();
+        }, 3000);
+        return;
+      }
+      if (h.catalog_size > 0 && coldStartTries > 0) {
+        coldStartTries = 0;
+        if (coldStartTimer) { clearTimeout(coldStartTimer); coldStartTimer = null; }
+        loadTickerTape();
+        if (state.view === "search" && state.query) runSearch(state.query);
+        if (state.view === "catalog") loadCatalog();
+        if (state.view === "analytics") loadAnalytics();
+      }
       $("#healthStatus").textContent = `${h.catalog_size} live · FX ₹${state.fxRate} · Synced ${syncShort}`;
       const fNote = $("#footerSyncNote");
       if (fNote) fNote.textContent = `Synced ${syncShort} · Informational only, never guaranteed`;
