@@ -223,9 +223,16 @@ def parse_query_dynamic(
     """
     parsed = parse_financial_query(query_text)
 
-    # Check dynamic providers (longer names first to avoid substring collisions)
+    # Check dynamic providers FIRST (longer names first to avoid substring collisions)
     sorted_providers = sorted(set(known_providers) | set(KNOWN_PROVIDERS), key=len, reverse=True)
-    if parsed.provider and not parsed.is_provider_known:
+    matched_known_first = next(
+        (p for p in sorted_providers if p in known_providers and re.search(rf"\b{re.escape(p)}\b", query_text, re.IGNORECASE)),
+        None,
+    )
+    if matched_known_first and (not parsed.provider or not parsed.is_provider_known):
+        parsed.provider = matched_known_first
+        parsed.is_provider_known = True
+    elif parsed.provider and not parsed.is_provider_known:
         matched = next(
             (p for p in sorted_providers if p.lower() == parsed.provider.lower()),
             None,
@@ -240,12 +247,37 @@ def parse_query_dynamic(
                 parsed.is_provider_known = True
                 break
 
-    # Check dynamic categories
+    # Check dynamic categories (prefer specific categories over generic "Mutual Fund")
+    sorted_cats = sorted(set(known_categories) | set(KNOWN_CATEGORIES), key=len, reverse=True)
+    for c in sorted_cats:
+        if c.lower() == "mutual fund":
+            continue
+        if re.search(rf"\b{re.escape(c)}\b", query_text, re.IGNORECASE):
+            parsed.category = c
+            break
+    if parsed.category and parsed.category.lower() == "mutual fund":
+        parsed.category = None
+    # Common Indian MF shorthand category mapping
     if not parsed.category:
-        sorted_cats = sorted(set(known_categories) | set(KNOWN_CATEGORIES), key=len, reverse=True)
-        for c in sorted_cats:
-            if re.search(rf"\b{re.escape(c)}\b", query_text, re.IGNORECASE):
-                parsed.category = c
+        ql = query_text.lower()
+        for phrase, cat_match in (
+            ("small cap", "Small Cap Equity"),
+            ("mid cap", "Mid Cap Equity"),
+            ("large cap", "Large Cap Equity"),
+            ("flexi cap", "Flexi Cap Equity"),
+            ("multi cap", "Multi Cap Equity"),
+            ("balanced advantage", "Balanced Advantage"),
+            ("elss", "ELSS Tax Saver"),
+            ("tax saver", "ELSS Tax Saver"),
+            ("contra", "Contra Equity"),
+            ("nifty 50", "Index Fund"),
+            ("index fund", "Index Fund"),
+            ("gold etf", "Gold ETF"),
+            ("liquid fund", "Liquid Fund"),
+            ("gilt fund", "Gilt Fund"),
+        ):
+            if phrase in ql and any(kc.lower() == cat_match.lower() for kc in known_categories):
+                parsed.category = cat_match
                 break
 
     return parsed
@@ -441,6 +473,7 @@ class FinMatchSearchEngine:
             + ([parsed.category.lower()] if parsed.category else [])
         )
 
+        is_vs_query = bool(re.search(r"\b(?:vs\.?|versus|compare)\b", query, re.IGNORECASE))
         evals: List[Dict[str, Any]] = []
         for opp in self.opportunities:
             if market and market != "all" and opp.get("market") != market:
@@ -454,14 +487,15 @@ class FinMatchSearchEngine:
                     matches.append(f"Provider: matches requested '{opp['provider']}'")
                 else:
                     mismatches.append(f"Provider mismatch: '{opp['provider']}'")
-                    disqualified = True
+                    if not is_vs_query:
+                        disqualified = True
 
             if parsed.category:
                 if opp["category"].lower() == parsed.category.lower():
                     matches.append(f"Category: matches requested '{opp['category']}'")
                 else:
                     mismatches.append(f"Category mismatch: '{opp['category']}'")
-                    if parsed.provider is None:
+                    if parsed.provider is None and not is_vs_query:
                         disqualified = True
 
             if parsed.budget_inr is not None:

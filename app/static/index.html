@@ -319,7 +319,7 @@
       <div class="card" id="compareContent">
         <div class="empty-state">
           <h3>Select 2 to 4 instruments to compare</h3>
-          <p class="muted">Click <strong>⇄ Compare</strong> on any card in Search or Markets.</p>
+          <p class="muted">Click <strong>⇄</strong> on any card in Search or Markets.</p>
         </div>
       </div>
     </section>
@@ -391,7 +391,7 @@
       <div class="card" style="margin-top:18px">
         <div class="panel-header">
           <div>
-            <h3 style="margin:0">Existing Holdings Audit &amp; Tax-Loss Harvesting (Zero AI Tokens)</h3>
+            <h3 style="margin:0">Existing Holdings Audit &amp; Tax-Loss Harvesting</h3>
             <p class="muted small" style="margin:2px 0 0">Paste a CSV from Zerodha/Groww/CAMS (columns: <code>name, category, invested_inr, current_value_inr, holding_months</code>).</p>
           </div>
           <button type="button" class="btn-ghost btn-sm" id="haLoadSampleBtn">Load Sample CSV</button>
@@ -541,7 +541,7 @@
             <h3 style="margin:0">Step-Up SIP Wealth Calculator</h3>
             <p class="muted small" style="margin:2px 0 0">Compare a flat monthly SIP against increasing your SIP every year (e.g. +10% after appraisals).</p>
           </div>
-          <span class="meta-chip">Zero AI Tokens · Instant</span>
+          <span class="meta-chip">Instant · Local Math</span>
         </div>
         <div class="two-col" style="align-items:stretch">
           <div class="stack-form">
@@ -617,7 +617,7 @@
             </label>
             <label class="field">
               <span>Initial Investment (₹)</span>
-              <input type="number" id="btAmount" class="input mono" value="100000" min="1000" step="10000" />
+              <input type="number" id="btAmount" class="input mono" value="100000" min="1000" step="1000" />
             </label>
             <label class="field">
               <span>Risk-Free Rate (%)</span>
@@ -837,7 +837,7 @@
   </footer>
 
   <!-- Detail Modal -->
-  <div class="modal-backdrop hidden" id="docModal">
+  <div class="modal-backdrop hidden" id="docModal" role="dialog" aria-modal="true" aria-labelledby="modalTitle">
     <div class="modal">
       <div class="modal-header">
         <div>

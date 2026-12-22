@@ -78,10 +78,14 @@
 
   function fmtINR(v) {
     if (v === null || v === undefined || !Number.isFinite(Number(v))) return "—";
+    let num = Number(v);
+    const neg = num < 0 && Math.abs(num) >= 0.5;
+    if (Math.abs(num) < 0.5) num = 0;
+    const abs = Math.abs(num);
     if (state.currency === "USD" && state.fxRate > 0) {
-      return "$" + (Number(v) / state.fxRate).toLocaleString("en-US", { maximumFractionDigits: 0 });
+      return (neg ? "-" : "") + "$" + (abs / state.fxRate).toLocaleString("en-US", { maximumFractionDigits: 0 });
     }
-    return "₹" + Number(v).toLocaleString("en-IN", { maximumFractionDigits: 0 });
+    return (neg ? "-" : "") + "₹" + abs.toLocaleString("en-IN", { maximumFractionDigits: 0 });
   }
 
   function localizeCurrencyText(text) {
@@ -130,16 +134,21 @@
 
   function fmtPricePlain(rec) {
     if (rec.latest_price == null) return "—";
-    if (rec.currency === "USD") {
-      return "$" + Number(rec.latest_price).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+    if (state.currency === "USD") {
+      const usdVal = rec.currency === "USD" ? Number(rec.latest_price) : (state.fxRate > 0 ? Number(rec.latest_price) / state.fxRate : Number(rec.latest_price));
+      return "$" + usdVal.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+    }
+    if (rec.currency === "USD" && rec.latest_price_inr != null) {
+      return "₹" + Number(rec.latest_price_inr).toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
     }
     return "₹" + Number(rec.latest_price).toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
   }
 
   function fmtPrice(rec) {
     if (rec.latest_price == null) return "—";
-    if (rec.currency === "USD") {
-      return fmtPricePlain(rec) + (rec.latest_price_inr ? ` <span class="muted small">(₹${Number(rec.latest_price_inr).toLocaleString("en-IN", { maximumFractionDigits: 0 })})</span>` : "");
+    if (state.currency === "INR" && rec.currency === "USD") {
+      return "$" + Number(rec.latest_price).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 }) +
+        (rec.latest_price_inr ? ` <span class="muted small">(₹${Number(rec.latest_price_inr).toLocaleString("en-IN", { maximumFractionDigits: 0 })})</span>` : "");
     }
     return fmtPricePlain(rec);
   }
@@ -247,7 +256,14 @@
     if (state.authToken) headers["Authorization"] = `Bearer ${state.authToken}`;
     const res = await fetch(url, { ...opts, headers });
     const data = await res.json().catch(() => ({}));
-    if (!res.ok) throw new Error(data.detail || `Request failed (${res.status})`);
+    if (!res.ok) {
+      let msg = `Request failed (${res.status})`;
+      if (typeof data.detail === "string") msg = data.detail;
+      else if (Array.isArray(data.detail)) {
+        msg = data.detail.map((d) => d.msg || JSON.stringify(d)).join("; ");
+      }
+      throw new Error(msg);
+    }
     return data;
   }
 
@@ -392,9 +408,16 @@
     localStorage.setItem("fm_currency", state.currency);
     updateCurrencyBtn();
     toast(`Display currency: ${state.currency} (FX ₹${state.fxRate}/$)`);
+    loadTickerTape();
     if (state.lastSearchResponse) renderSearchResults(state.lastSearchResponse);
     if (state.view === "catalog") loadCatalog();
     if (state.view === "compare") loadCompare();
+    if (state.view === "watchlist") loadWatchlistView();
+    if (state.view === "goals") { loadSavedGoals(); updateStepUpSip(); }
+    if (state.view === "portfolio" && state.lastPortfolioAllocs.length) {
+      renderPortfolioTaxAndOverlap(state.lastPortfolioAllocs, Number($("#pfTenure")?.value) || 24, Number($("#txSlab")?.value) || 20);
+      renderPortfolioStressAndRebalance(state.lastPortfolioAllocs);
+    }
   });
 
   // Ctrl+K / Cmd+K Command Palette
@@ -434,13 +457,13 @@
       { label: `Toggle Currency (currently ${state.currency})`, meta: "Action", run: () => $("#currencyToggle").click() },
       { label: "Switch Dark / Light Theme", meta: "Action", run: () => $("#themeToggle").click() },
       { label: "Sync Live Market Feeds Now", meta: "Action", run: () => $("#syncLiveBtn").click() },
-      ...state.lastCatalogItems.slice(0, 20).map((o) => ({
+      ...state.lastCatalogItems.map((o) => ({
         label: `${o.name}`,
         meta: `${o.opportunity_id} · ${fmtPct(o.cagr_1y_pct, true)}`,
         run: () => inspectOpportunity(o.opportunity_id),
       })),
     ];
-    const matched = q ? actions.filter((a) => `${a.label} ${a.meta}`.toLowerCase().includes(q)) : actions.slice(0, 12);
+    const matched = q ? actions.filter((a) => `${a.label} ${a.meta}`.toLowerCase().includes(q)).slice(0, 14) : actions.slice(0, 12);
     $("#cmdList").innerHTML = matched.length
       ? matched.map((a, i) => `<button class="cmd-item" data-cmd-idx="${i}"><span>${esc(a.label)}</span><small>${esc(a.meta)}</small></button>`).join("")
       : `<div class="muted small" style="padding:14px;text-align:center">No matching commands or instruments.</div>`;
@@ -624,7 +647,7 @@
           <span class="badge badge-neutral">Min Ticket: ${fmtINR(o.minimum_investment_inr)}</span>
           <span class="badge badge-neutral">Source: ${esc(o.data_source || o.source_format)}</span>
         </div>
-        <h4 class="muted small" style="margin:14px 0 6px;text-transform:uppercase;letter-spacing:0.06em">Latest Market News (Live RSS · 0 AI Tokens)</h4>
+        <h4 class="muted small" style="margin:14px 0 6px;text-transform:uppercase;letter-spacing:0.06em">Latest Market News (Live RSS)</h4>
         <div id="modalNewsBox" class="mini-results" style="margin-bottom:14px"><span class="muted small">Loading headlines…</span></div>
         <h4 class="muted small" style="margin:8px 0 6px;text-transform:uppercase;letter-spacing:0.06em">Live Record / Extracted Source</h4>
         <pre class="raw-pre">${esc(o.raw_text || "(No source text)")}</pre>`;
@@ -1205,7 +1228,10 @@
       return `\u0000CODE${idx}\u0000`;
     });
     out = out
+      .replace(/^\s*(?:\*{3,}|-{3,})\s*$/gm, '<hr style="border:none;border-top:1px solid var(--border);margin:8px 0"/>')
+      .replace(/^\s*[\*\-]\s+/gm, "• ")
       .replace(/\*\*(.+?)\*\*/g, "<strong>$1</strong>")
+      .replace(/(^|[\s(])\*([^*\n]+)\*(?=[\s).,!?]|$)/g, "$1<em>$2</em>")
       .replace(/(^|[\s(])_(.+?)_(?=[\s).,!?]|$)/g, "$1<em>$2</em>")
       .replace(/\n/g, "<br/>");
     return out.replace(/\u0000CODE(\d+)\u0000/g, (_, i) => codeSpans[Number(i)]);
@@ -1264,23 +1290,44 @@
   async function loadCompare() {
     const box = $("#compareContent");
     if (state.compareIds.length < 2) {
-      box.innerHTML = `<div class="empty-state"><h3>Select at least 2 instruments (${state.compareIds.length} selected)</h3><p class="muted">Click <strong>⇄ Compare</strong> on any card in Search or Markets.</p></div>`;
+      box.innerHTML = `<div class="empty-state"><h3>Select at least 2 instruments (${state.compareIds.length} selected)</h3><p class="muted">Click <strong>⇄</strong> on any card in Search or Markets.</p></div>`;
       return;
     }
     const data = await api("/api/compare", { method: "POST", body: JSON.stringify({ opportunity_ids: state.compareIds }) });
     const opps = data.opportunities; const hi = data.highlights;
+    const periodKey = state.sparkPeriod === "5y" ? "cagr_5y_pct" : state.sparkPeriod === "3y" ? "cagr_3y_pct" : "cagr_1y_pct";
+    const bestOf = (fn) => {
+      const vals = opps.map((o) => [o.opportunity_id, fn(o)]).filter(([, v]) => v != null && Number.isFinite(Number(v)));
+      if (vals.length < 2) return null;
+      const maxV = Math.max(...vals.map(([, v]) => Number(v)));
+      const winners = vals.filter(([, v]) => Number(v) === maxV);
+      return winners.length === 1 ? winners[0][0] : null;
+    };
+    const minOf = (fn) => {
+      const vals = opps.map((o) => [o.opportunity_id, fn(o)]).filter(([, v]) => v != null && Number.isFinite(Number(v)));
+      if (vals.length < 2) return null;
+      const minV = Math.min(...vals.map(([, v]) => Number(v)));
+      const winners = vals.filter(([, v]) => Number(v) === minV);
+      return winners.length === 1 ? winners[0][0] : null;
+    };
+    const RISK_ORD = { "Low": 1, "Low to Moderate": 2, "Moderate": 3, "Moderate-High": 4, "High": 5 };
+    const top1y = bestOf((o) => o.cagr_1y_pct);
+    const top3y = bestOf((o) => o.cagr_3y_pct);
+    const top5y = bestOf((o) => o.cagr_5y_pct);
+    const lowRisk = minOf((o) => RISK_ORD[o.risk] ?? 3);
+    const lowTicket = minOf((o) => o.minimum_investment_inr);
     const rows = [
       ["Market", (o) => marketBadge(o.market)],
       ["Live Price / NAV", (o) => `<span class="mono">${fmtPrice(o)}</span>`],
       [`${state.sparkPeriod.toUpperCase()} Trend`, (o) => { const sp = getSparklineForPeriod(o); return renderAreaSparkline(sp.points, 128, 36, true); }],
-      ["Trailing 1Y CAGR", (o) => `<span class="mono ${o.cagr_1y_pct >= 0 ? "cagr-pos" : "cagr-neg"}">${fmtPct(o.cagr_1y_pct, true)}</span>`, hi.highest_return_id, "Top"],
-      ["Trailing 3Y CAGR", (o) => `<span class="mono ${o.cagr_3y_pct >= 0 ? "cagr-pos" : "cagr-neg"}">${fmtPct(o.cagr_3y_pct, true)}</span>`],
-      ["Trailing 5Y CAGR", (o) => `<span class="mono ${o.cagr_5y_pct >= 0 ? "cagr-pos" : "cagr-neg"}">${fmtPct(o.cagr_5y_pct, true)}</span>`],
+      ["Trailing 1Y CAGR", (o) => `<span class="mono ${o.cagr_1y_pct >= 0 ? "cagr-pos" : "cagr-neg"}">${fmtPct(o.cagr_1y_pct, true)}</span>`, top1y, "Top"],
+      ["Trailing 3Y CAGR", (o) => `<span class="mono ${o.cagr_3y_pct >= 0 ? "cagr-pos" : "cagr-neg"}">${fmtPct(o.cagr_3y_pct, true)}</span>`, top3y, "Top"],
+      ["Trailing 5Y CAGR", (o) => `<span class="mono ${o.cagr_5y_pct >= 0 ? "cagr-pos" : "cagr-neg"}">${fmtPct(o.cagr_5y_pct, true)}</span>`, top5y, "Top"],
       ["Volatility (1Y)", (o) => `<span class="mono">${fmtPct(o.volatility_pct)}</span>`],
       ["Return / Vol Ratio", (o) => { const r = returnVolRatio(o); return `<span class="mono">${r != null ? r.toFixed(2) : "—"}</span>`; }],
       ["Max Drawdown", (o) => `<span class="mono">${o.max_drawdown_pct != null ? "-" + Number(o.max_drawdown_pct).toFixed(2) + "%" : "—"}</span>`],
-      ["Risk Tier", (o) => `<span class="badge ${riskBadgeClass(o.risk)}">${esc(o.risk)}</span>`, hi.lowest_risk_id, "Lowest"],
-      ["Min Ticket", (o) => `<span class="mono">${fmtINR(o.minimum_investment_inr)}</span>`, hi.lowest_ticket_id, "Lowest"],
+      ["Risk Tier", (o) => `<span class="badge ${riskBadgeClass(o.risk)}">${esc(o.risk)}</span>`, lowRisk, "Lowest"],
+      ["Min Ticket", (o) => `<span class="mono">${fmtINR(o.minimum_investment_inr)}</span>`, lowTicket, "Lowest"],
       ["As-Of Date", (o) => `<span class="mono">${esc(o.price_date || "uploaded")}</span>`],
     ];
     state.lastCompareItems = opps;
@@ -1423,7 +1470,7 @@
         <div class="card">
           <div class="panel-header">
             <div>
-              <h3 style="margin:0">Macro Stress Tester &amp; Fresh-Cash Rebalancer (Zero AI Tokens)</h3>
+              <h3 style="margin:0">Macro Stress Tester &amp; Fresh-Cash Rebalancer</h3>
               <p class="muted small" style="margin:2px 0 0">Hypothetical asset-class shocks on your ${fmtINR(st.total_value_inr)} plan.</p>
             </div>
             <div style="display:flex;gap:8px;align-items:center">
@@ -1511,7 +1558,7 @@
 
           <div class="metrics-row" style="margin:12px 0">
             <div class="metric-mini"><div class="lbl">Gross Est. Gain</div><div class="val cagr-pos">+${fmtINR(s.gross_gain_inr)}</div></div>
-            <div class="metric-mini"><div class="lbl">Est. Tax Drag</div><div class="val cagr-neg">-${fmtINR(s.estimated_tax_inr)} (${s.effective_tax_rate_pct}%)</div></div>
+            <div class="metric-mini"><div class="lbl">Est. Tax Drag</div><div class="val cagr-neg">${s.estimated_tax_inr > 0 ? "-" : ""}${fmtINR(s.estimated_tax_inr)} (${s.effective_tax_rate_pct}%)</div></div>
             <div class="metric-mini"><div class="lbl">Net Post-Tax Gain</div><div class="val cagr-pos">+${fmtINR(s.net_post_tax_gain_inr)}</div></div>
             <div class="metric-mini"><div class="lbl">LTCG Exemption Used</div><div class="val">${fmtINR(s.equity_ltcg_exemption_used_inr)}</div></div>
           </div>
@@ -1520,7 +1567,7 @@
           <div class="table-scroll"><table class="data-table compact">
             <thead><tr><th>Holding</th><th>Regime</th><th>Assumed Rate</th><th>Gross Gain</th><th>Est. Tax</th><th>Net Gain</th></tr></thead>
             <tbody>
-              ${tax.items.map((it) => `<tr><td><strong>${esc((it.name || "").split(" - ")[0])}</strong><div class="muted" style="font-size:0.69rem">${esc(it.note)}</div></td><td><span class="badge badge-neutral">${esc(it.regime_label)}</span></td><td class="mono">${it.assumed_rate_pct}%</td><td class="mono">+${fmtINR(it.gross_gain_inr)}</td><td class="mono cagr-neg">-${fmtINR(it.tax_inr)}</td><td class="mono cagr-pos">+${fmtINR(it.net_gain_inr)}</td></tr>`).join("")}
+              ${tax.items.map((it) => `<tr><td><strong>${esc((it.name || "").split(" - ")[0])}</strong><div class="muted" style="font-size:0.69rem">${esc(it.note)}</div></td><td><span class="badge badge-neutral">${esc(it.regime_label)}</span></td><td class="mono">${it.assumed_rate_pct}%</td><td class="mono">+${fmtINR(it.gross_gain_inr)}</td><td class="mono cagr-neg">${it.tax_inr > 0 ? "-" : ""}${fmtINR(it.tax_inr)}</td><td class="mono cagr-pos">+${fmtINR(it.net_gain_inr)}</td></tr>`).join("")}
             </tbody>
           </table></div>
           <div class="disclaimer-bar" style="margin-top:12px">${esc(tax.disclaimer)}</div>
@@ -2182,7 +2229,7 @@
       const yVal = minRet + ((maxRet - minRet) * i) / 4;
       const y = padT + plotH - (i / 4) * plotH;
       grid += `<line x1="${padL}" y1="${y}" x2="${w - padR}" y2="${y}" stroke="rgba(255,255,255,0.07)" />`;
-      grid += `<text x="${padL - 7}" y="${y + 3}" text-anchor="end" font-family="JetBrains Mono, monospace" font-size="9" fill="#76889d">${yVal.toFixed(0)}%</text>`;
+      grid += `<text x="${padL - 7}" y="${y + 3}" text-anchor="end" font-family="JetBrains Mono, monospace" font-size="9" fill="#76889d">${Math.abs(yVal) < 0.5 ? "0" : yVal.toFixed(0)}%</text>`;
 
       const xVal = (maxVol * i) / 4;
       const x = padL + (i / 4) * plotW;
@@ -2232,8 +2279,15 @@
       dot.addEventListener("mouseleave", () => { dot.setAttribute("r", "6"); hideTip(); });
     });
 
-    const renderDist = (title, obj, total) => `<div class="dist-group"><h4>${title}</h4>${Object.entries(obj).slice(0, 6).map(([k, v]) => `<div class="dist-row"><span class="muted">${esc((MARKET_LABELS[k] || [k])[0])}</span><div class="bar-track"><div class="bar-fill" style="width:${Math.round((v / Math.max(1, total)) * 100)}%"></div></div><strong>${v}</strong></div>`).join("")}</div>`;
-    $("#catalogDistCharts").innerHTML = renderDist("By Market", an.distributions.market, an.total_opportunities) + renderDist("By Volatility Risk", an.distributions.risk, an.total_opportunities) + renderDist("By Data Source", an.distributions.data_source, an.total_opportunities);
+    const RISK_ORDER = ["Low", "Low to Moderate", "Moderate", "Moderate-High", "High"];
+    const sortEntries = (obj, isRisk) => {
+      const entries = Object.entries(obj || {});
+      if (isRisk) entries.sort((a, b) => (RISK_ORDER.indexOf(a[0]) === -1 ? 99 : RISK_ORDER.indexOf(a[0])) - (RISK_ORDER.indexOf(b[0]) === -1 ? 99 : RISK_ORDER.indexOf(b[0])));
+      return entries.slice(0, 6);
+    };
+    const labelOf = (k) => (MARKET_LABELS[k] ? MARKET_LABELS[k][0] : (SOURCE_LABELS[String(k || "").toLowerCase()] || k));
+    const renderDist = (title, obj, total, isRisk = false) => `<div class="dist-group"><h4>${title}</h4>${sortEntries(obj, isRisk).map(([k, v]) => `<div class="dist-row"><span class="muted">${esc(labelOf(k))}</span><div class="bar-track"><div class="bar-fill" style="width:${Math.round((v / Math.max(1, total)) * 100)}%"></div></div><strong>${v}</strong></div>`).join("")}</div>`;
+    $("#catalogDistCharts").innerHTML = renderDist("By Market", an.distributions.market, an.total_opportunities) + renderDist("By Volatility Risk", an.distributions.risk, an.total_opportunities, true) + renderDist("By Data Source", an.distributions.data_source, an.total_opportunities);
 
     $("#topPerfBody").innerHTML = (an.top_performers || []).map((o) => `<tr><td><strong>${esc(o.name)}</strong></td><td>${marketBadge(o.market)}</td><td class="mono cagr-pos">${fmtPct(o.cagr_1y_pct, true)}</td><td class="mono">${fmtPct(o.volatility_pct)}</td></tr>`).join("");
     $("#lowVolBody").innerHTML = (an.lowest_volatility || []).map((o) => `<tr><td><strong>${esc(o.name)}</strong></td><td>${marketBadge(o.market)}</td><td class="mono">${fmtPct(o.volatility_pct)}</td><td class="mono">${fmtPct(o.cagr_1y_pct, true)}</td></tr>`).join("");
@@ -2241,7 +2295,7 @@
     const fb = an.feedback;
     $("#feedbackSummaryBox").innerHTML = `<span class="badge badge-blue">Logged: ${an.queries.total}</span><span class="badge badge-warn">Guardrails: ${an.queries.guardrail_triggered}</span><span class="badge badge-ok">👍 ${fb.positive}</span><span class="badge badge-danger">👎 ${fb.negative}</span>`;
     $("#recentQueriesList").innerHTML = an.queries.recent.length
-      ? an.queries.recent.map((r) => `<div class="recent-item"><div style="display:flex;justify-content:space-between;gap:8px"><strong>"${esc(r.query_text)}"</strong><span class="badge ${r.guardrail_triggered ? "badge-warn" : "badge-ok"}">${r.mode.toUpperCase()} · ${r.result_count} hits</span></div><div class="muted mono" style="font-size:0.71rem;margin-top:2px">${esc(r.created_at)} · ${r.latency_ms} ms</div></div>`).join("")
+      ? an.queries.recent.map((r) => `<div class="recent-item"><div style="display:flex;justify-content:space-between;gap:8px"><strong>"${esc(r.query_text)}"</strong><span class="badge ${r.guardrail_triggered ? "badge-warn" : "badge-ok"}">${r.mode.toUpperCase()} · ${r.result_count} ${r.result_count === 1 ? "hit" : "hits"}</span></div><div class="muted mono" style="font-size:0.71rem;margin-top:2px">${esc(r.created_at)} · ${r.latency_ms} ms</div></div>`).join("")
       : `<p class="muted small">No queries logged yet.</p>`;
   }
 
@@ -2337,10 +2391,10 @@
       const val = (maxV * t) / 3;
       const y = yOf(val);
       const lbl = val >= 1e7 ? `₹${(val / 1e7).toFixed(1)}Cr` : val >= 1e5 ? `₹${(val / 1e5).toFixed(0)}L` : fmtINR(val);
-      grid += `<line x1="${padL}" y1="${y}" x2="${w - padR}" y2="${y}" stroke="rgba(148,163,184,0.14)" />`;
-      grid += `<text x="${padL - 6}" y="${y + 3}" text-anchor="end" font-family="JetBrains Mono, monospace" font-size="8.5" fill="#76889d">${lbl}</text>`;
+      grid += `<line x1="${padL}" y1="${y}" x2="${w - padR}" y2="${y}" stroke="currentColor" stroke-opacity="0.1" />`;
+      grid += `<text x="${padL - 6}" y="${y + 3}" text-anchor="end" font-family="JetBrains Mono, monospace" font-size="8.5" fill="currentColor" opacity="0.65">${lbl}</text>`;
     }
-    return `<svg viewBox="0 0 ${w} ${h}" width="100%" height="${h}">${grid}<path d="${sArea}" fill="rgba(16,185,129,0.16)" /><path d="${sLine}" fill="none" stroke="#10b981" stroke-width="2.2" /><path d="${fLine}" fill="none" stroke="#60a5fa" stroke-width="1.6" stroke-dasharray="4 3" /><text x="${padL}" y="${h - 6}" font-family="JetBrains Mono, monospace" font-size="8.5" fill="#76889d">Y0</text><text x="${w - padR}" y="${h - 6}" text-anchor="end" font-family="JetBrains Mono, monospace" font-size="8.5" fill="#76889d">Y${stepPts.length - 1}</text></svg>`;
+    return `<svg viewBox="0 0 ${w} ${h}" width="100%" height="${h}">${grid}<path d="${sArea}" fill="rgba(16,185,129,0.16)" /><path d="${sLine}" fill="none" stroke="#10b981" stroke-width="2.2" /><path d="${fLine}" fill="none" stroke="#60a5fa" stroke-width="1.6" stroke-dasharray="4 3" /><text x="${padL}" y="${h - 6}" font-family="JetBrains Mono, monospace" font-size="8.5" fill="currentColor" opacity="0.65">Y0</text><text x="${w - padR}" y="${h - 6}" text-anchor="end" font-family="JetBrains Mono, monospace" font-size="8.5" fill="currentColor" opacity="0.65">Y${stepPts.length - 1}</text></svg>`;
   }
 
   function updateStepUpSip() {

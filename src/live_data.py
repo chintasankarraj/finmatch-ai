@@ -321,9 +321,9 @@ def fetch_amfi_scheme(
         except (KeyError, ValueError, TypeError):
             continue
     dated.sort(key=lambda x: x[0])
-    # Keep last ~5.8 years for 1Y / 3Y / 5Y CAGR computation
-    if len(dated) > 1480:
-        dated = dated[-1480:]
+    # Keep last ~5.5+ years (2050 rows so even 365-day/yr liquid funds compute 5Y CAGR)
+    if len(dated) > 2050:
+        dated = dated[-2050:]
 
     metrics = _compute_metrics_from_series(dated)
     name = str(meta["scheme_name"]).strip()
@@ -399,13 +399,13 @@ def search_amfi_schemes(query: str, limit: int = 12) -> List[Dict[str, Any]]:
     rows = _http_get_json(url, timeout=10)
     if not isinstance(rows, list):
         return []
-    # Prioritize Direct Growth schemes
-    def _rank_key(item: Dict[str, Any]) -> Tuple[int, int]:
+    # Prioritize active Direct Plan - Growth schemes (avoid obsolete/IDCW/Regular plans)
+    def _rank_key(item: Dict[str, Any]) -> Tuple[int, int, int]:
         name = str(item.get("schemeName", "")).lower()
-        return (
-            0 if "direct" in name else 1,
-            0 if "growth" in name else 1,
-        )
+        is_direct = 0 if "direct" in name else 1
+        is_growth = 0 if "growth" in name else 1
+        is_noise = 1 if any(x in name for x in ("idcw", "dividend", "bonus", "segregated", "payout")) else 0
+        return (is_noise, is_direct, is_growth)
     rows.sort(key=_rank_key)
     return [
         {"scheme_code": r["schemeCode"], "scheme_name": r["schemeName"]}

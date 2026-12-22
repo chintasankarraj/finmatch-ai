@@ -696,6 +696,38 @@ class TestLiveFastAPIEndpoints(unittest.TestCase):
         self.assertEqual(dr[0], 42)
         self.assertEqual(dr["cnt"], 42)
 
+    def test_common_indian_mf_investor_query_parser_fixes(self):
+        from src.query_parser import parse_financial_query
+
+        # "5000 monthly SIP" must NOT parse tenure as 5000 months
+        p1 = parse_financial_query("I want to start a ₹5000 monthly SIP in a safe fund")
+        self.assertEqual(p1.budget_inr, 5000)
+        self.assertIsNone(p1.tenure_min_months)
+
+        # Shorthand "50k" and "1.5 cr" budgets must parse
+        p2 = parse_financial_query("I have 50k to invest for 5 years")
+        self.assertEqual(p2.budget_inr, 50000)
+        p3 = parse_financial_query("Goal of 1.5 cr retirement")
+        self.assertEqual(p3.budget_inr, 15000000)
+
+        # "low ticket size" must NOT parse risk=Low
+        p4 = parse_financial_query("Best Nifty 50 index fund with low ticket size")
+        self.assertIsNone(p4.risk_preference)
+
+        # "SBI Contra Fund" must NOT flag "Contra Fund" as unknown provider
+        p5 = parse_financial_query("SBI Contra Fund")
+        self.assertTrue(p5.is_provider_known)
+        self.assertIsNone(p5.provider)
+
+        # Ranker must not divide by zero on budget=0 or target_ret=0
+        from src.ranker import OpportunityRanker
+        rk = OpportunityRanker()
+        s, *_ = rk.score_opportunity(
+            _sample_live_records()[0],
+            {"budget_inr": 0, "desired_return_pct": 0.0, "free_text_terms": []},
+        )
+        self.assertIsInstance(s, float)
+
         # Check /api/metrics + security headers
         req = urllib.request.Request(f"{self.base}/api/metrics")
         with urllib.request.urlopen(req, timeout=10) as resp:

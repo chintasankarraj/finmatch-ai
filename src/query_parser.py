@@ -145,13 +145,33 @@ def extract_budget(text: str) -> Optional[int]:
         - "₹50,000", "₹80,000", "only ₹10,000", "under ₹1 lakh"
         - "200000 rupees", "200000 rs", "300000"
     """
-    # 1. Lakh expressions
+    # 1a. Crore expressions (e.g. "1 crore", "1.5 cr")
+    cr_match = re.search(
+        r"(?:₹|Rs\.?|INR)?\s*([0-9]+(?:\.[0-9]+)?)\s*(?:crores?|cr)\b", text, re.IGNORECASE
+    )
+    if cr_match:
+        try:
+            return int(float(cr_match.group(1)) * 10_000_000)
+        except (ValueError, TypeError):
+            pass
+
+    # 1b. Lakh expressions
     lakh_match = re.search(
         r"(?:₹|Rs\.?|INR)?\s*([0-9]+(?:\.[0-9]+)?)\s*lakh", text, re.IGNORECASE
     )
     if lakh_match:
         try:
             return int(float(lakh_match.group(1)) * 100_000)
+        except (ValueError, TypeError):
+            pass
+
+    # 1c. Shorthand 'k' expressions (e.g. "50k", "₹10k", "25K")
+    k_match = re.search(
+        r"(?:₹|Rs\.?|INR)?\s*([0-9]+(?:\.[0-9]+)?)\s*k\b", text, re.IGNORECASE
+    )
+    if k_match:
+        try:
+            return int(float(k_match.group(1)) * 1_000)
         except (ValueError, TypeError):
             pass
 
@@ -258,8 +278,8 @@ def extract_tenure(
         t_min = float(at_least_mo.group(1))
         return t_min, t_min, None, False
 
-    # 4. Single year values: "2 years", "1 year"
-    single_yr = re.search(r"([0-9]+(?:\.[0-9]+)?)\s*years?", text, re.IGNORECASE)
+    # 4. Single year values: "2 years", "1 year" (never match "yearly")
+    single_yr = re.search(r"([0-9]+(?:\.[0-9]+)?)\s*years?\b", text, re.IGNORECASE)
     if single_yr:
         y_val = float(single_yr.group(1))
         t_target = y_val * 12.0
@@ -272,8 +292,8 @@ def extract_tenure(
             t_max = t_target
         return t_target, t_min, t_max, is_approximate
 
-    # 5. Single month values: "18 months", "12 months"
-    single_mo = re.search(r"([0-9]+(?:\.[0-9]+)?)\s*months?", text, re.IGNORECASE)
+    # 5. Single month values: "18 months", "12 months" (never match "monthly")
+    single_mo = re.search(r"([0-9]+(?:\.[0-9]+)?)\s*months?\b", text, re.IGNORECASE)
     if single_mo:
         m_val = float(single_mo.group(1))
         t_target = m_val
@@ -303,7 +323,11 @@ def extract_risk_preference(text: str) -> Optional[str]:
         return "Low"
     if re.search(r"\blow\s*(?:to|-)\s*moderate\b", text, re.IGNORECASE):
         return "Low to Moderate"
-    if re.search(r"\b(?:low\s*[-–]?\s*risk|low)\b", text, re.IGNORECASE):
+    if re.search(
+        r"\blow\s*[-–]?\s*risk\b|\blow\b(?!\s+(?:ticket|cost|fee|expense|minimum|min|investment|price|nav|cap|return|growth|yield|lock))",
+        text,
+        re.IGNORECASE,
+    ):
         return "Low"
     if re.search(
         r"\b(?:moderate\s*[-–]?\s*high|moderately\s+high)\b", text, re.IGNORECASE
@@ -315,7 +339,11 @@ def extract_risk_preference(text: str) -> Optional[str]:
         re.IGNORECASE,
     ):
         return "Moderate"
-    if re.search(r"\b(?:high\s*[-–]?\s*risk|high)\b", text, re.IGNORECASE):
+    if re.search(
+        r"\bhigh\s*[-–]?\s*risk\b|\bhigh\b(?!\s+(?:return|returns|growth|yield|liquidity|dividend|expense|fee|cost|ticket|cap|nav|price|conviction))",
+        text,
+        re.IGNORECASE,
+    ):
         return "High"
 
     return None
@@ -381,6 +409,17 @@ def extract_provider(text: str) -> Tuple[Optional[str], bool]:
 
     if unknown_match:
         cand = unknown_match.group(1).strip()
+        # Ignore generic mutual fund category phrases so e.g. "SBI Contra Fund" doesn't trip the guardrail
+        generic_phrases = {
+            "contra fund", "index fund", "liquid fund", "hybrid fund", "debt fund",
+            "mutual fund", "equity fund", "gold fund", "gilt fund", "value fund",
+            "balanced fund", "growth fund", "small cap fund", "mid cap fund",
+            "large cap fund", "flexi cap fund", "multi cap fund", "tax saver fund",
+            "dividend fund", "sector fund", "bluechip fund", "cap fund",
+            "best mutual fund", "safe fund", "top fund", "direct fund",
+        }
+        if cand.lower() in generic_phrases:
+            return None, True
         # Check against known
         matched_kp = next(
             (kp for kp in KNOWN_PROVIDERS if kp.lower() == cand.lower()), None

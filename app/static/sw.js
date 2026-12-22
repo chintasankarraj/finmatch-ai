@@ -1,4 +1,4 @@
-const CACHE_NAME = "finmatch-static-v4.5";
+const CACHE_NAME = "finmatch-static-v4.6";
 const ASSETS = ["/", "/static/styles.css", "/static/app.js", "/static/manifest.json", "/static/icon.svg"];
 
 self.addEventListener("install", (e) => {

@@ -1461,17 +1461,24 @@ body::after {
   .pulse-bento { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 @media (max-width: 680px) {
-  .main-content { padding: 18px 14px 56px; }
+  .main-content { padding: 14px 12px 92px; }
   .search-form { flex-direction: column; align-items: stretch; }
-  .search-icon, .kbd-hint { display: none; }
+  .search-icon, .kbd-hint, .search-clear { display: none !important; }
   .kpi-grid { grid-template-columns: repeat(2, 1fr); }
-  .metrics-row, .kpi-strip { grid-template-columns: repeat(2, 1fr); gap: 10px; }
-  .kpi-cell { border-right: none; padding: 0; }
+  .metrics-row, .kpi-strip { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+  .kpi-cell { border-right: none; padding: 0; min-width: 0; }
+  .opp-card { padding: 14px 14px 12px; overflow: hidden; }
+  .opp-head { flex-wrap: wrap; }
+  .price-spark-row { flex-wrap: wrap; }
+  .opp-footer { flex-direction: column; align-items: flex-start; gap: 8px; }
+  .opp-actions { flex-wrap: wrap; width: 100%; }
   .breakdown-grid { grid-template-columns: repeat(2, 1fr); }
-  .fx-pill { display: none; }
+  .fx-pill { display: inline-flex !important; font-size: 0.7rem; padding: 4px 8px; }
   .footer-keys { display: none; }
-  .app-footer { padding: 16px 18px 80px; }
+  .app-footer { padding: 16px 14px 88px; }
   .topnav { top: 0; margin: 0; width: 100%; border-radius: 0; border-left: none; border-right: none; }
+  .pulse-bento { grid-template-columns: 1fr 1fr; }
+  .pulse-tile .pt-spark { display: none; }
 }
 
 /* Respect user reduced-motion preferences */

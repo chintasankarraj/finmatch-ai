@@ -91,7 +91,7 @@ class OpportunityRanker:
                 matched.append(f"Budget: ₹{opp_ticket:,} <= ₹{query_budget:,}")
             else:
                 diff = opp_ticket - query_budget
-                stretch_ratio = diff / query_budget
+                stretch_ratio = (diff / query_budget) if query_budget > 0 else 999.0
                 if stretch_ratio <= 0.50:
                     # Graded partial credit for near-budget stretches up to 50%
                     b_score = max(0.0, 1.0 - 1.5 * stretch_ratio)
@@ -204,11 +204,25 @@ class OpportunityRanker:
 
         if target_ret is not None:
             if rtype == "market-linked":
-                ret_score = 0.50
-                reasons.append(
-                    "Return information is not numerically specified in the source document (market-linked / variable)."
-                )
-                mismatched.append("Return: market-linked (variable, no fixed rate)")
+                c1 = opp.get("cagr_1y_pct")
+                c3 = opp.get("cagr_3y_pct")
+                c5 = opp.get("cagr_5y_pct")
+                ref = c1 if c1 is not None else (c3 if c3 is not None else c5)
+                if ref is not None:
+                    if target_ret <= 0 or float(ref) >= target_ret:
+                        ret_score = 0.85
+                        reasons.append(f"Trailing historical return ({ref}% CAGR) meets {target_ret}% target; market-linked and not guaranteed.")
+                        matched.append(f"Trailing CAGR: {ref}% >= {target_ret}%")
+                    else:
+                        ret_score = max(0.2, 0.85 * (max(0.0, float(ref)) / max(0.01, target_ret)))
+                        reasons.append(f"Trailing historical return ({ref}% CAGR) is below {target_ret}% target (market-linked, variable).")
+                        mismatched.append(f"Trailing CAGR: {ref}% < {target_ret}%")
+                else:
+                    ret_score = 0.50
+                    reasons.append(
+                        "Return information is not numerically specified in the source document (market-linked / variable)."
+                    )
+                    mismatched.append("Return: market-linked (variable, no fixed rate)")
             else:
                 if r_max is not None and r_max >= target_ret:
                     ret_score = 1.0
@@ -219,7 +233,7 @@ class OpportunityRanker:
                     matched.append(f"Return: {r_max}% p.a. >= requested {target_ret}%")
                 else:
                     deficit = (target_ret - r_max) if r_max is not None else target_ret
-                    ratio = deficit / target_ret
+                    ratio = (deficit / target_ret) if target_ret > 0 else 1.0
                     ret_score = max(0.0, 1.0 - ratio * 1.5)
                     reasons.append(
                         f"Indicative return of {r_max}% p.a. is below your requested {target_ret}% target; "
