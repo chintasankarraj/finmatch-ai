@@ -7,7 +7,7 @@
   <meta name="theme-color" content="#090a0d" />
   <link rel="manifest" href="/static/manifest.json" />
   <link rel="icon" type="image/svg+xml" href="/static/icon.svg" />
-  <link rel="stylesheet" href="/static/styles.css" />
+  <link rel="stylesheet" href="/static/styles.css?v=4.7" />
 </head>
 <body>
   <!-- Live Scrolling Market Ticker Tape -->
@@ -286,7 +286,7 @@
             <p class="muted small" style="margin:2px 0 0">Compare post-tax effective yield across your marginal income tax slab.</p>
           </div>
           <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
-            <label class="muted small">Amount (₹): <input type="number" id="fiAmount" class="input mono" value="100000" min="1000" step="10000" style="width:110px;padding:5px 8px" /></label>
+            <label class="muted small">Amount (<span data-cur-sym>₹</span>): <input type="number" id="fiAmount" class="input mono" value="100000" min="1" step="any" data-cur-input data-inr-val="100000" style="width:110px;padding:5px 8px" /></label>
             <label class="muted small">Tax Slab: <select id="fiSlab" class="select select-sm">
               <option value="0">0%</option>
               <option value="5">5%</option>
@@ -421,10 +421,10 @@
       <div class="two-col">
         <div class="card">
           <h3>Allocation Constraints</h3>
-          <form id="portfolioForm" class="stack-form">
+          <form id="portfolioForm" class="stack-form" novalidate>
             <label class="field">
-              <span>Total Investment Budget (₹)</span>
-              <input type="number" id="pfBudget" class="input mono" value="200000" min="1000" step="1000" required />
+              <span>Total Investment Budget (<span data-cur-sym>₹</span>)</span>
+              <input type="number" id="pfBudget" class="input mono" value="200000" min="1" step="any" data-cur-input data-inr-val="200000" required />
             </label>
             <label class="field">
               <span>Market Scope</span>
@@ -498,10 +498,10 @@
       <div class="two-col">
         <div class="card">
           <h3>Your Goal Inputs</h3>
-          <form id="goalForm" class="stack-form">
+          <form id="goalForm" class="stack-form" novalidate>
             <label class="field"><span>Goal Name</span><input type="text" id="gpName" class="input" value="House Down Payment" required /></label>
-            <label class="field"><span>Target Amount (Today's Value ₹)</span><input type="number" id="gpTarget" class="input mono" value="2500000" min="1000" step="1000" required /></label>
-            <label class="field"><span>Already Saved / Existing Corpus (₹)</span><input type="number" id="gpCorpus" class="input mono" value="300000" min="0" step="10000" /></label>
+            <label class="field"><span>Target Amount (Today's Value <span data-cur-sym>₹</span>)</span><input type="number" id="gpTarget" class="input mono" value="2500000" min="1" step="any" data-cur-input data-inr-val="2500000" required /></label>
+            <label class="field"><span>Already Saved / Existing Corpus (<span data-cur-sym>₹</span>)</span><input type="number" id="gpCorpus" class="input mono" value="300000" min="0" step="any" data-cur-input data-inr-val="300000" /></label>
             <div class="field-row">
               <label class="field"><span>Time Horizon: <strong id="gpYearsVal" class="mono" style="color:var(--accent)">6 yrs</strong></span><input type="range" id="gpYears" class="slider" min="1" max="35" value="6" /></label>
               <label class="field"><span>Expected Return: <strong id="gpRateVal" class="mono" style="color:var(--accent)">10.5%</strong></span><input type="range" id="gpRate" class="slider" min="4" max="20" step="0.5" value="10.5" /></label>
@@ -546,8 +546,8 @@
         <div class="two-col" style="align-items:stretch">
           <div class="stack-form">
             <label class="field">
-              <span>Starting Monthly SIP (₹)</span>
-              <input type="number" id="suMonthly" class="input mono" value="10000" min="500" step="500" />
+              <span>Starting Monthly SIP (<span data-cur-sym>₹</span>)</span>
+              <input type="number" id="suMonthly" class="input mono" value="10000" min="1" step="any" data-cur-input data-inr-val="10000" />
             </label>
             <div class="field-row">
               <label class="field">
@@ -581,7 +581,7 @@
         <div>
           <div class="section-kicker">Quantitative Analytics</div>
           <h2 class="section-title">Historical Backtester &amp; Benchmark</h2>
-          <p class="section-sub">Compare real Growth of ₹1,00,000, Underwater Drawdowns, Sharpe Ratio, Alpha, Beta, and Pairwise Correlations against Nifty 50 or S&amp;P 500.</p>
+          <p class="section-sub" id="btSubtitle">Compare real Growth of ₹1,00,000, Underwater Drawdowns, Sharpe Ratio, Alpha, Beta, and Pairwise Correlations against Nifty 50 or S&amp;P 500.</p>
         </div>
       </div>
 
@@ -594,7 +594,7 @@
           <button type="button" class="chip" data-bt-preset='["MF-119091","MF-148958","Y-GOLDBEES_NS"]'>Defensive Blend</button>
         </div>
 
-        <form id="backtestForm" class="bt-form">
+        <form id="backtestForm" class="bt-form" novalidate>
           <div class="bt-picker-wrap">
             <label class="field">
               <span>Select 1–4 Live Instruments <span id="btSelectedCount" class="mono" style="color:var(--accent)">(3/4)</span></span>
@@ -616,8 +616,8 @@
               </select>
             </label>
             <label class="field">
-              <span>Initial Investment (₹)</span>
-              <input type="number" id="btAmount" class="input mono" value="100000" min="1000" step="1000" />
+              <span>Initial Investment (<span data-cur-sym>₹</span>)</span>
+              <input type="number" id="btAmount" class="input mono" value="100000" min="1" step="any" data-cur-input data-inr-val="100000" />
             </label>
             <label class="field">
               <span>Risk-Free Rate (%)</span>
@@ -656,7 +656,7 @@
       <div class="two-col">
         <div class="card">
           <h3>5-Question Suitability Quiz</h3>
-          <form id="profilerForm" class="stack-form">
+          <form id="profilerForm" class="stack-form" novalidate>
             <label class="field"><span>1. Planned investment horizon</span>
               <select id="rpHorizon" class="select">
                 <option value="1">Under 6 months</option>
@@ -702,10 +702,10 @@
                 <option value="5">Maximum long-term growth</option>
               </select>
             </label>
-            <label class="field"><span>Available Budget (₹)</span>
-              <input type="number" id="rpBudget" class="input mono" value="100000" min="1000" step="1000" />
+            <label class="field"><span>Available Budget (<span data-cur-sym>₹</span>)</span>
+              <input type="number" id="rpBudget" class="input mono" value="100000" min="1" step="any" data-cur-input data-inr-val="100000" />
             </label>
-            <button type="submit" class="btn-primary">Calculate My Risk Profile</button>
+            <button type="submit" class="btn-primary" id="rpSubmitBtn">Calculate My Risk Profile</button>
           </form>
         </div>
         <div class="card" id="profilerResult">
@@ -935,6 +935,6 @@
   <div id="chartTooltip" class="chart-tooltip hidden"></div>
 
   <div class="toast-container" id="toastContainer"></div>
-  <script src="/static/app.js"></script>
+  <script src="/static/app.js?v=4.7"></script>
 </body>
 </html>

@@ -13,6 +13,14 @@
     lastCatalogItems: [],
     lastCompareItems: [],
     lastPortfolioAllocs: [],
+    lastPortfolioResponse: null,
+    lastPortfolioTax: null,
+    lastPortfolioStress: null,
+    lastRebalance: null,
+    lastGoalResponse: null,
+    lastBacktestResponse: null,
+    lastProfilerResponse: null,
+    fxSynced: false,
     btIds: ["Y-NIFTYBEES_NS", "Y-GOLDBEES_NS", "Y-SPY"],
     btPeriod: "3y",
     sparkPeriod: "1y",
@@ -88,13 +96,118 @@
     return (neg ? "-" : "") + "₹" + abs.toLocaleString("en-IN", { maximumFractionDigits: 0 });
   }
 
+  function curSymbol() {
+    return state.currency === "USD" ? "$" : "₹";
+  }
+
+  function fxOr1() {
+    return state.fxRate > 0 ? state.fxRate : 92.31;
+  }
+
+  function inputToINR(val) {
+    const n = Number(val);
+    if (!Number.isFinite(n)) return 0;
+    return state.currency === "USD" ? Math.round(n * fxOr1()) : n;
+  }
+
+  function inrToInputVal(inrVal) {
+    const n = Number(inrVal);
+    if (!Number.isFinite(n)) return "";
+    if (state.currency === "USD") {
+      const usd = n / fxOr1();
+      return usd >= 100 ? Math.round(usd) : Number(usd.toFixed(2));
+    }
+    return Math.round(n);
+  }
+
+  function fmtAxisCompact(inrVal) {
+    if (inrVal === null || inrVal === undefined || !Number.isFinite(Number(inrVal))) return "—";
+    let num = Number(inrVal);
+    const neg = num < 0 && Math.abs(num) >= 0.5;
+    if (Math.abs(num) < 0.5) num = 0;
+    const abs = Math.abs(num);
+    if (state.currency === "USD") {
+      const usd = abs / fxOr1();
+      if (usd >= 1e6) return (neg ? "-" : "") + `$${(usd / 1e6).toFixed(1)}M`;
+      if (usd >= 1e3) return (neg ? "-" : "") + `$${(usd / 1e3).toFixed(usd >= 1e4 ? 0 : 1)}K`;
+      return (neg ? "-" : "") + `$${usd.toFixed(0)}`;
+    }
+    if (abs >= 1e7) return (neg ? "-" : "") + `₹${(abs / 1e7).toFixed(1)}Cr`;
+    if (abs >= 1e5) return (neg ? "-" : "") + `₹${(abs / 1e5).toFixed(abs >= 1e6 ? 0 : 1)}L`;
+    return (neg ? "-" : "") + "₹" + abs.toLocaleString("en-IN", { maximumFractionDigits: 0 });
+  }
+
   function localizeCurrencyText(text) {
     if (state.currency !== "USD" || !state.fxRate || state.fxRate <= 0) return text;
-    return String(text || "").replace(/₹([0-9,]+(?:\.[0-9]+)?)/g, (_, rawNum) => {
-      const val = Number(rawNum.replace(/,/g, ""));
-      if (Number.isNaN(val)) return `₹${rawNum}`;
-      return "$" + (val / state.fxRate).toLocaleString("en-US", { maximumFractionDigits: 0 });
+    const fx = state.fxRate;
+    return String(text || "").replace(/₹([0-9]+(?:,[0-9]+)*(?:\.[0-9]+)?)(?:\s*(Cr|crore|crores|L|lakh|lakhs|K|k)\b)?/gi, (_, rawNum, unit) => {
+      let val = Number(rawNum.replace(/,/g, ""));
+      if (Number.isNaN(val)) return `₹${rawNum}${unit || ""}`;
+      const u = (unit || "").toLowerCase();
+      if (u === "cr" || u === "crore" || u === "crores") val *= 1e7;
+      else if (u === "l" || u === "lakh" || u === "lakhs") val *= 1e5;
+      else if (u === "k") val *= 1e3;
+      if (u === "cr" || u === "crore" || u === "crores" || u === "l" || u === "lakh" || u === "lakhs") {
+        return fmtAxisCompact(val);
+      }
+      return "$" + (val / fx).toLocaleString("en-US", { maximumFractionDigits: 0 });
     });
+  }
+
+  function getInputINR(sel) {
+    const el = typeof sel === "string" ? $(sel) : sel;
+    if (!el) return 0;
+    const raw = el.value.trim();
+    if (raw === "") return 0;
+    const val = Number(raw);
+    if (!Number.isFinite(val)) return 0;
+    return inputToINR(val);
+  }
+
+  function setInputINR(sel, inrVal) {
+    const el = typeof sel === "string" ? $(sel) : sel;
+    if (!el || !Number.isFinite(Number(inrVal))) return;
+    el.dataset.inrVal = String(Math.round(Number(inrVal)));
+    el.value = inrToInputVal(Number(inrVal));
+  }
+
+  function bindCurrencyInput(el) {
+    if (!el || el.dataset.curBound) return;
+    el.dataset.curBound = "1";
+    if (!el.dataset.inrVal && el.value !== "") {
+      el.dataset.inrVal = String(Number(el.value) || 0);
+    }
+    el.addEventListener("input", () => {
+      const n = Number(el.value);
+      if (Number.isFinite(n)) el.dataset.inrVal = String(inputToINR(n));
+    });
+  }
+
+  function updateCurrencyUI() {
+    const sym = curSymbol();
+    $$("[data-cur-sym]").forEach((el) => { el.textContent = sym; });
+    $$("[data-cur-input]").forEach((el) => {
+      bindCurrencyInput(el);
+      if (el.dataset.inrVal !== undefined && el.dataset.inrVal !== "") {
+        el.value = inrToInputVal(Number(el.dataset.inrVal));
+      }
+    });
+    // Update Goal preset chip labels dynamically
+    $$("[data-goal-preset]").forEach((btn) => {
+      try {
+        const p = JSON.parse(btn.dataset.goalPreset);
+        const amtLbl = fmtAxisCompact(p.target);
+        btn.textContent = p.name === "First ₹1 Crore" && state.currency === "USD"
+          ? `First ${amtLbl} Milestone`
+          : p.name === "First ₹1 Crore"
+            ? "First ₹1 Crore"
+            : `${p.name} (${amtLbl})`;
+      } catch { /* ignore malformed */ }
+    });
+    const btSub = $("#btSubtitle");
+    if (btSub) {
+      btSub.textContent = `Compare real Growth of ${fmtINR(100000)}, Underwater Drawdowns, Sharpe Ratio, Alpha, Beta, and Pairwise Correlations against Nifty 50 or S&P 500.`;
+    }
   }
 
   function returnVolRatio(rec) {
@@ -403,21 +516,27 @@
     $("#currencyToggle").textContent = state.currency === "USD" ? "$ USD" : "₹ INR";
   }
   updateCurrencyBtn();
+  updateCurrencyUI();
   $("#currencyToggle").addEventListener("click", () => {
     state.currency = state.currency === "INR" ? "USD" : "INR";
     localStorage.setItem("fm_currency", state.currency);
     updateCurrencyBtn();
+    updateCurrencyUI();
     toast(`Display currency: ${state.currency} (FX ₹${state.fxRate}/$)`);
     loadTickerTape();
     if (state.lastSearchResponse) renderSearchResults(state.lastSearchResponse);
-    if (state.view === "catalog") loadCatalog();
+    if (state.view === "catalog") { loadCatalog(); loadFixedIncome(); }
     if (state.view === "compare") loadCompare();
     if (state.view === "watchlist") loadWatchlistView();
-    if (state.view === "goals") { loadSavedGoals(); updateStepUpSip(); }
-    if (state.view === "portfolio" && state.lastPortfolioAllocs.length) {
-      renderPortfolioTaxAndOverlap(state.lastPortfolioAllocs, Number($("#pfTenure")?.value) || 24, Number($("#txSlab")?.value) || 20);
-      renderPortfolioStressAndRebalance(state.lastPortfolioAllocs);
-    }
+    if (state.lastPortfolioResponse) renderPortfolioResult(state.lastPortfolioResponse, true);
+    if (state.lastPortfolioTax) renderPortfolioTaxHtml(state.lastPortfolioTax, state.lastPortfolioAllocs);
+    if (state.lastPortfolioStress) renderPortfolioStressHtml(state.lastPortfolioStress, state.lastPortfolioAllocs);
+    if (state.lastRebalance) renderRebalanceHtml(state.lastRebalance);
+    if (state.lastGoalResponse) renderGoalResult(state.lastGoalResponse);
+    if (state.view === "goals" || ($("#savedGoalsList") && $("#savedGoalsList").dataset.loaded === "1")) loadSavedGoals();
+    updateStepUpSip();
+    if (state.lastBacktestResponse) renderBacktestResult(state.lastBacktestResponse);
+    if (state.lastProfilerResponse) renderProfilerResult(state.lastProfilerResponse);
   });
 
   // Ctrl+K / Cmd+K Command Palette
@@ -631,7 +750,7 @@
             </div>
           </div>
           <div class="sip-controls">
-            <label class="field"><span id="sipAmtLbl">Monthly Amount (₹)</span><input type="number" id="sipAmount" class="input mono" value="5000" min="500" step="500" /></label>
+            <label class="field"><span id="sipAmtLbl">Monthly Amount (${curSymbol()})</span><input type="number" id="sipAmount" class="input mono" value="${inrToInputVal(5000)}" min="1" step="any" data-cur-input data-inr-val="5000" /></label>
             <label class="field"><span>Years: <strong id="sipYearsVal" class="mono" style="color:var(--accent)">5</strong></span><input type="range" id="sipYears" class="slider" min="1" max="25" value="5" /></label>
             <label class="field"><span>Rate % p.a.: <strong id="sipRateVal" class="mono" style="color:var(--accent)">${defaultRate}%</strong></span><input type="range" id="sipRate" class="slider" min="2" max="25" step="0.5" value="${defaultRate}" /></label>
           </div>
@@ -690,8 +809,9 @@
 
       // Wire interactive SIP / Lumpsum math
       let sipMode = "sip";
+      bindCurrencyInput($("#sipAmount"));
       const recalc = () => {
-        const amt = Math.max(0, Number($("#sipAmount").value) || 0);
+        const amt = Math.max(0, getInputINR("#sipAmount"));
         const yrs = Number($("#sipYears").value) || 5;
         const rate = Number($("#sipRate").value) || 8;
         $("#sipYearsVal").textContent = yrs;
@@ -723,8 +843,8 @@
           $$("#sipModeToggle .seg-btn").forEach((x) => x.classList.remove("active"));
           b.classList.add("active");
           sipMode = b.dataset.sip;
-          $("#sipAmtLbl").textContent = sipMode === "sip" ? "Monthly Amount (₹)" : "Lumpsum Amount (₹)";
-          $("#sipAmount").value = sipMode === "sip" ? "5000" : "100000";
+          $("#sipAmtLbl").textContent = sipMode === "sip" ? `Monthly Amount (${curSymbol()})` : `Lumpsum Amount (${curSymbol()})`;
+          setInputINR("#sipAmount", sipMode === "sip" ? 5000 : 100000);
           recalc();
         })
       );
@@ -747,7 +867,14 @@
         wEl.textContent = trig > 0 ? `${trig}!` : (h.watchlist_count || 0);
         wEl.classList.toggle("accent", trig > 0);
       }
-      if (h.usd_inr_rate) state.fxRate = Number(h.usd_inr_rate);
+      if (h.usd_inr_rate) {
+        const changed = Math.abs(Number(h.usd_inr_rate) - state.fxRate) > 0.005;
+        state.fxRate = Number(h.usd_inr_rate);
+        if (!state.fxSynced || changed) {
+          state.fxSynced = true;
+          if (state.currency === "USD") updateCurrencyUI();
+        }
+      }
       const metaEl = $("#topCatalogMeta");
       if (metaEl) metaEl.textContent = `${h.catalog_size} live · ${h.providers} providers`;
       const syncShort = h.last_synced_at ? h.last_synced_at.replace("T", " ").slice(0, 16) + " UTC" : "Not synced yet";
@@ -1183,7 +1310,7 @@
     const body = $("#fixedIncomeBody");
     if (!body) return;
     const slab = Number($("#fiSlab")?.value || 20);
-    const amt = Number($("#fiAmount")?.value || 100000);
+    const amt = Math.max(1000, Math.round(getInputINR("#fiAmount") || 100000));
     try {
       const data = await api(`/api/fixed-income?slab_pct=${slab}&amount_inr=${amt}`);
       body.innerHTML = data.items
@@ -1378,85 +1505,183 @@
       <text id="donutCenterSub" x="${cx}" y="${cy + 14}" text-anchor="middle" fill="#76889d" font-size="10" font-weight="600" letter-spacing="1.2">ASSETS</text></svg>`;
   }
 
+  function renderPortfolioResult(data, skipPanels = false) {
+    const out = $("#portfolioResult");
+    if (!out || !data) return;
+    state.lastPortfolioResponse = data;
+    if (data.status !== "ok") {
+      state.lastPortfolioAllocs = [];
+      state.lastPortfolioTax = null;
+      state.lastPortfolioStress = null;
+      state.lastRebalance = null;
+      $("#portfolioTaxPanel")?.classList.add("hidden");
+      $("#portfolioStressPanel")?.classList.add("hidden");
+      out.innerHTML = `<div class="alert ${data.guardrail_triggered ? "alert-danger" : "alert-warn"}"><h4>${data.guardrail_triggered ? "⛔ Guardrail Active" : "⚠ Cannot Allocate"}</h4><p style="margin:0;font-size:0.86rem">${esc(localizeCurrencyText(data.message))}</p></div><div class="disclaimer-bar">${esc(localizeCurrencyText(data.disclaimer))}</div>`;
+      return;
+    }
+    const s = data.summary;
+    state.lastPortfolioAllocs = data.allocations;
+    out.innerHTML = `
+      <div class="panel-header">
+        <div><h3 style="margin:0">Live Portfolio Allocation</h3><p class="muted small" style="margin:2px 0 0">${esc(localizeCurrencyText(data.message))}</p></div>
+        <div style="display:flex;gap:6px;flex-wrap:wrap">
+          <button type="button" class="btn-ghost btn-sm" id="pfPrintBtn">🖨 PDF Report</button>
+          <button type="button" class="btn-ghost btn-sm" id="pfBacktestBtn">📈 Backtest</button>
+          <button type="button" class="btn-ghost btn-sm" id="pfCompareAllBtn">⇄ Compare All</button>
+          <button type="button" class="btn-ghost btn-sm" id="pfExportCsvBtn">↓ CSV</button>
+        </div>
+      </div>
+      <div class="portfolio-top">
+        ${renderDonutSVG(data.allocations)}
+        <div class="pf-stats">
+          <div class="metric-mini"><div class="lbl">Allocated</div><div class="val">${fmtINR(s.total_allocated_inr)}</div></div>
+          <div class="metric-mini"><div class="lbl">Utilization / Cash</div><div class="val">${s.utilization_pct}% · ${fmtINR(s.cash_remainder_inr)}</div></div>
+          <div class="metric-mini"><div class="lbl">Weighted Risk</div><div class="val">${esc(s.weighted_risk_label)} (${s.weighted_risk_ordinal})</div></div>
+          <div class="metric-mini"><div class="lbl">Wtd 1Y CAGR*</div><div class="val ${s.weighted_cagr_1y_pct >= 0 ? "cagr-pos" : "cagr-neg"}">${fmtPct(s.weighted_cagr_1y_pct, true)}</div></div>
+          <div class="metric-mini"><div class="lbl">Wtd Volatility</div><div class="val">${fmtPct(s.weighted_volatility_pct)}</div></div>
+          <div class="metric-mini"><div class="lbl">Diversification</div><div class="val">${s.diversification_score}/100</div></div>
+        </div>
+      </div>
+      <div class="table-scroll"><table class="data-table compact"><thead><tr><th></th><th>Instrument</th><th>Market</th><th>1Y CAGR</th><th>Allocated</th><th>Weight</th></tr></thead><tbody>
+      ${data.allocations.map((a, i) => `<tr><td><span style="display:inline-block;width:10px;height:10px;border-radius:3px;background:${DONUT_COLORS[i % DONUT_COLORS.length]}"></span></td><td><strong>${esc(a.name)}</strong><div class="muted" style="font-size:0.7rem">${esc(a.category)} · ${esc(a.risk)}</div></td><td>${marketBadge(a.market)}</td><td class="mono">${fmtPct(a.cagr_1y_pct, true)}</td><td class="mono">${fmtINR(a.allocated_inr)}</td><td class="mono"><strong>${a.weight_pct}%</strong></td></tr>`).join("")}
+      </tbody></table></div>
+      <div class="disclaimer-bar">* ${esc(localizeCurrencyText(data.disclaimer))}</div>`;
+
+    // Interactive donut hover tooltip + action buttons
+    $$(".donut-seg").forEach((seg) => {
+      seg.addEventListener("mousemove", (ev) => {
+        seg.setAttribute("stroke-width", "27");
+        showTip(ev, `<strong>${esc(seg.dataset.name)}</strong><br/>${seg.dataset.amt} · ${seg.dataset.wt}`);
+      });
+      seg.addEventListener("mouseleave", () => { seg.setAttribute("stroke-width", "22"); hideTip(); });
+    });
+    $("#pfPrintBtn")?.addEventListener("click", () => window.print());
+    $("#pfBacktestBtn")?.addEventListener("click", () => {
+      const ids = data.allocations.filter((a) => a.data_source !== "document_upload").slice(0, 4).map((a) => a.opportunity_id);
+      if (!ids.length) return toast("No live time-series assets in this plan.");
+      state.btIds = ids;
+      switchView("backtest");
+      runBacktest();
+    });
+    $("#pfCompareAllBtn")?.addEventListener("click", () => {
+      state.compareIds = data.allocations.slice(0, 4).map((a) => a.opportunity_id);
+      $("#navCompareCount").textContent = state.compareIds.length;
+      switchView("compare");
+    });
+    $("#pfExportCsvBtn")?.addEventListener("click", () => {
+      downloadCSV(
+        "finmatch_portfolio_plan.csv",
+        ["ID", "Name", "Market", "Category", "Risk", "Allocated_INR", "Weight_Pct", "1Y_CAGR_Pct", "Volatility_Pct"],
+        data.allocations.map((a) => [a.opportunity_id, a.name, a.market, a.category, a.risk, a.allocated_inr, a.weight_pct, a.cagr_1y_pct, a.volatility_pct])
+      );
+    });
+    if (!skipPanels) {
+      state.lastRebalance = null;
+      renderPortfolioTaxAndOverlap(data.allocations, Number($("#pfTenure").value) || 24, 20);
+      renderPortfolioStressAndRebalance(data.allocations);
+    }
+  }
+
   $("#portfolioForm").addEventListener("submit", async (e) => {
     e.preventDefault();
-    const out = $("#portfolioResult");
+    const budgetInr = getInputINR("#pfBudget");
+    if (!Number.isFinite(budgetInr) || budgetInr < 1000) {
+      toast(`Minimum investment budget is ${fmtINR(1000)}.`);
+      return;
+    }
+    const btn = $("#portfolioForm button[type='submit']");
+    if (btn) { btn.disabled = true; btn.textContent = "Optimizing…"; }
     try {
       const data = await api("/api/portfolio/allocate", {
         method: "POST",
         body: JSON.stringify({
-          budget_inr: Number($("#pfBudget").value), market: $("#pfMarket").value,
+          budget_inr: budgetInr, market: $("#pfMarket").value,
           risk_preference: $("#pfRisk").value, tenure_months: Number($("#pfTenure").value) || null,
           max_single_asset_pct: Number($("#pfCap").value), min_assets: Number($("#pfMinAssets").value),
           max_assets: Number($("#pfMaxAssets").value), requires_guarantee: $("#pfGuarantee").checked,
         }),
       });
-      if (data.status !== "ok") {
-        out.innerHTML = `<div class="alert ${data.guardrail_triggered ? "alert-danger" : "alert-warn"}"><h4>${data.guardrail_triggered ? "⛔ Guardrail Active" : "⚠ Cannot Allocate"}</h4><p style="margin:0;font-size:0.86rem">${esc(data.message)}</p></div><div class="disclaimer-bar">${esc(data.disclaimer)}</div>`;
-        return;
-      }
-      const s = data.summary;
-      state.lastPortfolioAllocs = data.allocations;
-      out.innerHTML = `
-        <div class="panel-header">
-          <div><h3 style="margin:0">Live Portfolio Allocation</h3><p class="muted small" style="margin:2px 0 0">${esc(data.message)}</p></div>
-          <div style="display:flex;gap:6px;flex-wrap:wrap">
-            <button type="button" class="btn-ghost btn-sm" id="pfPrintBtn">🖨 PDF Report</button>
-            <button type="button" class="btn-ghost btn-sm" id="pfBacktestBtn">📈 Backtest</button>
-            <button type="button" class="btn-ghost btn-sm" id="pfCompareAllBtn">⇄ Compare All</button>
-            <button type="button" class="btn-ghost btn-sm" id="pfExportCsvBtn">↓ CSV</button>
-          </div>
-        </div>
-        <div class="portfolio-top">
-          ${renderDonutSVG(data.allocations)}
-          <div class="pf-stats">
-            <div class="metric-mini"><div class="lbl">Allocated</div><div class="val">${fmtINR(s.total_allocated_inr)}</div></div>
-            <div class="metric-mini"><div class="lbl">Utilization / Cash</div><div class="val">${s.utilization_pct}% · ${fmtINR(s.cash_remainder_inr)}</div></div>
-            <div class="metric-mini"><div class="lbl">Weighted Risk</div><div class="val">${esc(s.weighted_risk_label)} (${s.weighted_risk_ordinal})</div></div>
-            <div class="metric-mini"><div class="lbl">Wtd 1Y CAGR*</div><div class="val ${s.weighted_cagr_1y_pct >= 0 ? "cagr-pos" : "cagr-neg"}">${fmtPct(s.weighted_cagr_1y_pct, true)}</div></div>
-            <div class="metric-mini"><div class="lbl">Wtd Volatility</div><div class="val">${fmtPct(s.weighted_volatility_pct)}</div></div>
-            <div class="metric-mini"><div class="lbl">Diversification</div><div class="val">${s.diversification_score}/100</div></div>
-          </div>
-        </div>
-        <div class="table-scroll"><table class="data-table compact"><thead><tr><th></th><th>Instrument</th><th>Market</th><th>1Y CAGR</th><th>Allocated</th><th>Weight</th></tr></thead><tbody>
-        ${data.allocations.map((a, i) => `<tr><td><span style="display:inline-block;width:10px;height:10px;border-radius:3px;background:${DONUT_COLORS[i % DONUT_COLORS.length]}"></span></td><td><strong>${esc(a.name)}</strong><div class="muted" style="font-size:0.7rem">${esc(a.category)} · ${esc(a.risk)}</div></td><td>${marketBadge(a.market)}</td><td class="mono">${fmtPct(a.cagr_1y_pct, true)}</td><td class="mono">${fmtINR(a.allocated_inr)}</td><td class="mono"><strong>${a.weight_pct}%</strong></td></tr>`).join("")}
-        </tbody></table></div>
-        <div class="disclaimer-bar">* ${esc(data.disclaimer)}</div>`;
-
-      // Interactive donut hover tooltip + action buttons
-      $$(".donut-seg").forEach((seg) => {
-        seg.addEventListener("mousemove", (ev) => {
-          seg.setAttribute("stroke-width", "27");
-          showTip(ev, `<strong>${esc(seg.dataset.name)}</strong><br/>${seg.dataset.amt} · ${seg.dataset.wt}`);
-        });
-        seg.addEventListener("mouseleave", () => { seg.setAttribute("stroke-width", "22"); hideTip(); });
-      });
-      $("#pfPrintBtn")?.addEventListener("click", () => window.print());
-      $("#pfBacktestBtn")?.addEventListener("click", () => {
-        const ids = data.allocations.filter((a) => a.data_source !== "document_upload").slice(0, 4).map((a) => a.opportunity_id);
-        if (!ids.length) return toast("No live time-series assets in this plan.");
-        state.btIds = ids;
-        switchView("backtest");
-        runBacktest();
-      });
-      $("#pfCompareAllBtn")?.addEventListener("click", () => {
-        state.compareIds = data.allocations.slice(0, 4).map((a) => a.opportunity_id);
-        $("#navCompareCount").textContent = state.compareIds.length;
-        switchView("compare");
-      });
-      $("#pfExportCsvBtn")?.addEventListener("click", () => {
-        downloadCSV(
-          "finmatch_portfolio_plan.csv",
-          ["ID", "Name", "Market", "Category", "Risk", "Allocated_INR", "Weight_Pct", "1Y_CAGR_Pct", "Volatility_Pct"],
-          data.allocations.map((a) => [a.opportunity_id, a.name, a.market, a.category, a.risk, a.allocated_inr, a.weight_pct, a.cagr_1y_pct, a.volatility_pct])
-        );
-      });
-      renderPortfolioTaxAndOverlap(data.allocations, Number($("#pfTenure").value) || 24, 20);
-      renderPortfolioStressAndRebalance(data.allocations);
-    } catch (err) { toast(`Allocation error: ${err.message}`); }
+      renderPortfolioResult(data);
+    } catch (err) {
+      toast(`Allocation error: ${err.message}`);
+    } finally {
+      if (btn) { btn.disabled = false; btn.textContent = "Build Live Allocation Plan"; }
+    }
   });
 
   // ================= ZERO-TOKEN STRESS TEST & REBALANCER =================
+  function renderRebalanceHtml(rb) {
+    const out = $("#rebalanceOutput");
+    if (!out || !rb) return;
+    state.lastRebalance = rb;
+    out.innerHTML = `
+      <div class="table-scroll"><table class="data-table compact">
+        <thead><tr><th>Holding</th><th>Current</th><th>Target</th><th>Action</th><th>Trade Amount</th></tr></thead>
+        <tbody>
+          ${rb.trades.map((t) => `<tr>
+            <td><strong>${esc(t.name.split(" - ")[0])}</strong></td>
+            <td class="mono">${fmtINR(t.current_value_inr)} (${t.current_weight_pct}%)</td>
+            <td class="mono">${fmtINR(t.target_value_inr)} (${t.target_weight_pct}%)</td>
+            <td><span class="badge ${t.action === "BUY" ? "badge-ok" : t.action === "SELL" ? "badge-danger" : "badge-neutral"}">${t.action}</span></td>
+            <td class="mono">${t.trade_amount_inr > 0 ? fmtINR(t.trade_amount_inr) : "—"}</td>
+          </tr>`).join("")}
+        </tbody>
+      </table></div>`;
+  }
+
+  function renderPortfolioStressHtml(st, allocations) {
+    const panel = $("#portfolioStressPanel");
+    if (!panel || !st) return;
+    panel.classList.remove("hidden");
+    const prevCashInr = Number($("#rbCash")?.dataset?.inrVal || 25000);
+    panel.innerHTML = `
+      <div class="card">
+        <div class="panel-header">
+          <div>
+            <h3 style="margin:0">Macro Stress Tester &amp; Fresh-Cash Rebalancer</h3>
+            <p class="muted small" style="margin:2px 0 0">Hypothetical asset-class shocks on your ${fmtINR(st.total_value_inr)} plan.</p>
+          </div>
+          <div style="display:flex;gap:8px;align-items:center">
+            <label class="muted small">Add Cash (<span data-cur-sym>${curSymbol()}</span>): <input type="number" id="rbCash" class="input mono" value="${inrToInputVal(prevCashInr)}" min="0" step="any" data-cur-input data-inr-val="${Math.round(prevCashInr)}" style="width:104px;padding:5px 8px" /></label>
+            <button type="button" class="btn-ghost btn-sm" id="rbRunBtn">Compute Trades</button>
+          </div>
+        </div>
+        <div class="table-scroll"><table class="data-table compact">
+          <thead><tr><th>Scenario</th><th>Impact</th><th>Stressed Value</th><th>Worst Hit</th><th>Best Cushion</th></tr></thead>
+          <tbody>
+            ${st.scenarios.map((s) => {
+              const cls = s.portfolio_delta_pct >= 0 ? "cagr-pos" : "cagr-neg";
+              return `<tr>
+                <td><strong>${esc(s.name)}</strong><div class="muted" style="font-size:0.69rem">${esc(localizeCurrencyText(s.description))}</div></td>
+                <td class="mono ${cls}"><strong>${s.portfolio_delta_pct >= 0 ? "+" : ""}${s.portfolio_delta_pct}%</strong><div style="font-size:0.69rem">${s.portfolio_delta_inr >= 0 ? "+" : ""}${fmtINR(s.portfolio_delta_inr)}</div></td>
+                <td class="mono">${fmtINR(s.stressed_value_inr)}</td>
+                <td class="small">${s.worst_hit ? `${esc(s.worst_hit.name.slice(0, 22))} (${s.worst_hit.shock_pct}%)` : "—"}</td>
+                <td class="small">${s.best_cushion ? `${esc(s.best_cushion.name.slice(0, 22))} (${s.best_cushion.shock_pct >= 0 ? "+" : ""}${s.best_cushion.shock_pct}%)` : "—"}</td>
+              </tr>`;
+            }).join("")}
+          </tbody>
+        </table></div>
+        <div id="rebalanceOutput" style="margin-top:12px"></div>
+        <div class="disclaimer-bar" style="margin-top:12px">${esc(localizeCurrencyText(st.disclaimer))}</div>
+      </div>`;
+
+    bindCurrencyInput($("#rbCash"));
+    $("#rbRunBtn")?.addEventListener("click", async () => {
+      try {
+        const cashInr = Math.max(0, getInputINR("#rbCash"));
+        const rb = await api("/api/portfolio/rebalance", {
+          method: "POST",
+          body: JSON.stringify({
+            holdings: allocations.map((a) => ({ name: a.name, current_value_inr: a.allocated_inr, target_weight_pct: a.weight_pct })),
+            new_cash_inr: cashInr,
+            drift_threshold_pct: 3.0,
+          }),
+        });
+        renderRebalanceHtml(rb);
+      } catch (err) { toast(`Rebalance error: ${err.message}`); }
+    });
+  }
+
   async function renderPortfolioStressAndRebalance(allocations) {
     const panel = $("#portfolioStressPanel");
     if (!panel || !allocations?.length) return;
@@ -1466,65 +1691,62 @@
         method: "POST",
         body: JSON.stringify({ allocations }),
       });
-      panel.innerHTML = `
-        <div class="card">
-          <div class="panel-header">
-            <div>
-              <h3 style="margin:0">Macro Stress Tester &amp; Fresh-Cash Rebalancer</h3>
-              <p class="muted small" style="margin:2px 0 0">Hypothetical asset-class shocks on your ${fmtINR(st.total_value_inr)} plan.</p>
-            </div>
-            <div style="display:flex;gap:8px;align-items:center">
-              <label class="muted small">Add Cash (₹): <input type="number" id="rbCash" class="input mono" value="25000" min="0" step="5000" style="width:104px;padding:5px 8px" /></label>
-              <button type="button" class="btn-ghost btn-sm" id="rbRunBtn">Compute Trades</button>
-            </div>
-          </div>
-          <div class="table-scroll"><table class="data-table compact">
-            <thead><tr><th>Scenario</th><th>Impact</th><th>Stressed Value</th><th>Worst Hit</th><th>Best Cushion</th></tr></thead>
-            <tbody>
-              ${st.scenarios.map((s) => {
-                const cls = s.portfolio_delta_pct >= 0 ? "cagr-pos" : "cagr-neg";
-                return `<tr>
-                  <td><strong>${esc(s.name)}</strong><div class="muted" style="font-size:0.69rem">${esc(s.description)}</div></td>
-                  <td class="mono ${cls}"><strong>${s.portfolio_delta_pct >= 0 ? "+" : ""}${s.portfolio_delta_pct}%</strong><div style="font-size:0.69rem">${s.portfolio_delta_inr >= 0 ? "+" : ""}${fmtINR(s.portfolio_delta_inr)}</div></td>
-                  <td class="mono">${fmtINR(s.stressed_value_inr)}</td>
-                  <td class="small">${s.worst_hit ? `${esc(s.worst_hit.name.slice(0, 22))} (${s.worst_hit.shock_pct}%)` : "—"}</td>
-                  <td class="small">${s.best_cushion ? `${esc(s.best_cushion.name.slice(0, 22))} (${s.best_cushion.shock_pct >= 0 ? "+" : ""}${s.best_cushion.shock_pct}%)` : "—"}</td>
-                </tr>`;
-              }).join("")}
-            </tbody>
-          </table></div>
-          <div id="rebalanceOutput" style="margin-top:12px"></div>
-          <div class="disclaimer-bar" style="margin-top:12px">${esc(st.disclaimer)}</div>
-        </div>`;
-
-      $("#rbRunBtn")?.addEventListener("click", async () => {
-        const cash = Number($("#rbCash").value) || 0;
-        const rb = await api("/api/portfolio/rebalance", {
-          method: "POST",
-          body: JSON.stringify({
-            holdings: allocations.map((a) => ({ name: a.name, current_value_inr: a.allocated_inr, target_weight_pct: a.weight_pct })),
-            new_cash_inr: cash,
-            drift_threshold_pct: 3.0,
-          }),
-        });
-        $("#rebalanceOutput").innerHTML = `
-          <div class="table-scroll"><table class="data-table compact">
-            <thead><tr><th>Holding</th><th>Current</th><th>Target</th><th>Action</th><th>Trade Amount</th></tr></thead>
-            <tbody>
-              ${rb.trades.map((t) => `<tr>
-                <td><strong>${esc(t.name.split(" - ")[0])}</strong></td>
-                <td class="mono">${fmtINR(t.current_value_inr)} (${t.current_weight_pct}%)</td>
-                <td class="mono">${fmtINR(t.target_value_inr)} (${t.target_weight_pct}%)</td>
-                <td><span class="badge ${t.action === "BUY" ? "badge-ok" : t.action === "SELL" ? "badge-danger" : "badge-neutral"}">${t.action}</span></td>
-                <td class="mono">${t.trade_amount_inr > 0 ? fmtINR(t.trade_amount_inr) : "—"}</td>
-              </tr>`).join("")}
-            </tbody>
-          </table></div>`;
-      });
+      state.lastPortfolioStress = st;
+      renderPortfolioStressHtml(st, allocations);
     } catch { panel.classList.add("hidden"); }
   }
 
   // ================= PORTFOLIO TAX & OVERLAP =================
+  function renderPortfolioTaxHtml(tax, allocations, holdingMonths, slabPct) {
+    const panel = $("#portfolioTaxPanel");
+    if (!panel || !tax) return;
+    panel.classList.remove("hidden");
+    const hm = holdingMonths ?? Number($("#txHoldMos")?.value) ?? Number($("#pfTenure")?.value) ?? 24;
+    const sp = slabPct ?? Number($("#txSlab")?.value) ?? 20;
+    const s = tax.summary;
+    const warnHtml = tax.overlap_warnings?.length
+      ? tax.overlap_warnings.map((w) => `<div class="alert ${w.severity === "high" ? "alert-danger" : "alert-warn"}" style="padding:10px 14px;margin-bottom:8px"><strong>${w.severity === "high" ? "⛔" : "⚠"} ${esc(w.title)}:</strong> <span class="small">${esc(localizeCurrencyText(w.detail))}</span></div>`).join("")
+      : `<div class="safety-item" style="border-color:var(--accent-border);margin-bottom:10px">✓ <strong>Clean Diversification</strong> — no duplicate Nifty/category overlap or single-provider concentration detected.</div>`;
+
+    panel.innerHTML = `
+      <div class="card">
+        <div class="panel-header">
+          <div>
+            <h3 style="margin:0">Overlap Check &amp; India Tax-Aware Estimate (FY24–25+ Rules)</h3>
+            <p class="muted small" style="margin:2px 0 0">Adjust holding period or tax slab to compare STCG vs. LTCG post-tax gains.</p>
+          </div>
+          <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
+            <label class="muted small">Hold (mos): <input type="number" id="txHoldMos" class="input mono" value="${hm}" min="1" max="240" style="width:74px;padding:5px 8px" /></label>
+            <label class="muted small">Slab: <select id="txSlab" class="select select-sm">
+              ${[0, 5, 10, 15, 20, 30].map((r) => `<option value="${r}" ${Number(sp) === r ? "selected" : ""}>${r}%</option>`).join("")}
+            </select></label>
+          </div>
+        </div>
+
+        ${warnHtml}
+
+        <div class="metrics-row" style="margin:12px 0">
+          <div class="metric-mini"><div class="lbl">Gross Est. Gain</div><div class="val cagr-pos">+${fmtINR(s.gross_gain_inr)}</div></div>
+          <div class="metric-mini"><div class="lbl">Est. Tax Drag</div><div class="val cagr-neg">${s.estimated_tax_inr > 0 ? "-" : ""}${fmtINR(s.estimated_tax_inr)} (${s.effective_tax_rate_pct}%)</div></div>
+          <div class="metric-mini"><div class="lbl">Net Post-Tax Gain</div><div class="val cagr-pos">+${fmtINR(s.net_post_tax_gain_inr)}</div></div>
+          <div class="metric-mini"><div class="lbl">LTCG Exemption Used</div><div class="val">${fmtINR(s.equity_ltcg_exemption_used_inr)}</div></div>
+        </div>
+        ${s.elss_80c_eligible_inr > 0 ? `<div class="safety-item" style="border-color:var(--blue);margin-bottom:10px">★ <strong>ELSS Sec 80C Eligible:</strong> ${fmtINR(s.elss_80c_eligible_inr)} (est. tax saving ~${fmtINR(s.elss_estimated_80c_savings_inr)} under Old Tax Regime; 3-yr lock-in applies).</div>` : ""}
+
+        <div class="table-scroll"><table class="data-table compact">
+          <thead><tr><th>Holding</th><th>Regime</th><th>Assumed Rate</th><th>Gross Gain</th><th>Est. Tax</th><th>Net Gain</th></tr></thead>
+          <tbody>
+            ${tax.items.map((it) => `<tr><td><strong>${esc((it.name || "").split(" - ")[0])}</strong><div class="muted" style="font-size:0.69rem">${esc(localizeCurrencyText(it.note))}</div></td><td><span class="badge badge-neutral">${esc(it.regime_label)}</span></td><td class="mono">${it.assumed_rate_pct}%</td><td class="mono">+${fmtINR(it.gross_gain_inr)}</td><td class="mono cagr-neg">${it.tax_inr > 0 ? "-" : ""}${fmtINR(it.tax_inr)}</td><td class="mono cagr-pos">+${fmtINR(it.net_gain_inr)}</td></tr>`).join("")}
+          </tbody>
+        </table></div>
+        <div class="disclaimer-bar" style="margin-top:12px">${esc(localizeCurrencyText(tax.disclaimer))}</div>
+      </div>`;
+
+    const rerun = () => renderPortfolioTaxAndOverlap(allocations, Number($("#txHoldMos").value) || 24, Number($("#txSlab").value) || 20);
+    $("#txHoldMos")?.addEventListener("change", rerun);
+    $("#txSlab")?.addEventListener("change", rerun);
+  }
+
   async function renderPortfolioTaxAndOverlap(allocations, holdingMonths, slabPct) {
     const panel = $("#portfolioTaxPanel");
     if (!panel || !allocations?.length) return;
@@ -1534,48 +1756,8 @@
         method: "POST",
         body: JSON.stringify({ allocations, holding_months: holdingMonths, income_slab_pct: slabPct }),
       });
-      const s = tax.summary;
-      const warnHtml = tax.overlap_warnings?.length
-        ? tax.overlap_warnings.map((w) => `<div class="alert ${w.severity === "high" ? "alert-danger" : "alert-warn"}" style="padding:10px 14px;margin-bottom:8px"><strong>${w.severity === "high" ? "⛔" : "⚠"} ${esc(w.title)}:</strong> <span class="small">${esc(w.detail)}</span></div>`).join("")
-        : `<div class="safety-item" style="border-color:var(--accent-border);margin-bottom:10px">✓ <strong>Clean Diversification</strong> — no duplicate Nifty/category overlap or single-provider concentration detected.</div>`;
-
-      panel.innerHTML = `
-        <div class="card">
-          <div class="panel-header">
-            <div>
-              <h3 style="margin:0">Overlap Check &amp; India Tax-Aware Estimate (FY24–25+ Rules)</h3>
-              <p class="muted small" style="margin:2px 0 0">Adjust holding period or tax slab to compare STCG vs. LTCG post-tax gains.</p>
-            </div>
-            <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
-              <label class="muted small">Hold (mos): <input type="number" id="txHoldMos" class="input mono" value="${holdingMonths}" min="1" max="240" style="width:74px;padding:5px 8px" /></label>
-              <label class="muted small">Slab: <select id="txSlab" class="select select-sm">
-                ${[0, 5, 10, 15, 20, 30].map((r) => `<option value="${r}" ${Number(slabPct) === r ? "selected" : ""}>${r}%</option>`).join("")}
-              </select></label>
-            </div>
-          </div>
-
-          ${warnHtml}
-
-          <div class="metrics-row" style="margin:12px 0">
-            <div class="metric-mini"><div class="lbl">Gross Est. Gain</div><div class="val cagr-pos">+${fmtINR(s.gross_gain_inr)}</div></div>
-            <div class="metric-mini"><div class="lbl">Est. Tax Drag</div><div class="val cagr-neg">${s.estimated_tax_inr > 0 ? "-" : ""}${fmtINR(s.estimated_tax_inr)} (${s.effective_tax_rate_pct}%)</div></div>
-            <div class="metric-mini"><div class="lbl">Net Post-Tax Gain</div><div class="val cagr-pos">+${fmtINR(s.net_post_tax_gain_inr)}</div></div>
-            <div class="metric-mini"><div class="lbl">LTCG Exemption Used</div><div class="val">${fmtINR(s.equity_ltcg_exemption_used_inr)}</div></div>
-          </div>
-          ${s.elss_80c_eligible_inr > 0 ? `<div class="safety-item" style="border-color:var(--blue);margin-bottom:10px">★ <strong>ELSS Sec 80C Eligible:</strong> ${fmtINR(s.elss_80c_eligible_inr)} (est. tax saving ~${fmtINR(s.elss_estimated_80c_savings_inr)} under Old Tax Regime; 3-yr lock-in applies).</div>` : ""}
-
-          <div class="table-scroll"><table class="data-table compact">
-            <thead><tr><th>Holding</th><th>Regime</th><th>Assumed Rate</th><th>Gross Gain</th><th>Est. Tax</th><th>Net Gain</th></tr></thead>
-            <tbody>
-              ${tax.items.map((it) => `<tr><td><strong>${esc((it.name || "").split(" - ")[0])}</strong><div class="muted" style="font-size:0.69rem">${esc(it.note)}</div></td><td><span class="badge badge-neutral">${esc(it.regime_label)}</span></td><td class="mono">${it.assumed_rate_pct}%</td><td class="mono">+${fmtINR(it.gross_gain_inr)}</td><td class="mono cagr-neg">${it.tax_inr > 0 ? "-" : ""}${fmtINR(it.tax_inr)}</td><td class="mono cagr-pos">+${fmtINR(it.net_gain_inr)}</td></tr>`).join("")}
-            </tbody>
-          </table></div>
-          <div class="disclaimer-bar" style="margin-top:12px">${esc(tax.disclaimer)}</div>
-        </div>`;
-
-      const rerun = () => renderPortfolioTaxAndOverlap(allocations, Number($("#txHoldMos").value) || 24, Number($("#txSlab").value) || 20);
-      $("#txHoldMos")?.addEventListener("change", rerun);
-      $("#txSlab")?.addEventListener("change", rerun);
+      state.lastPortfolioTax = tax;
+      renderPortfolioTaxHtml(tax, allocations, holdingMonths, slabPct);
     } catch (err) {
       panel.innerHTML = `<div class="alert alert-warn">${esc(err.message)}</div>`;
     }
@@ -1757,7 +1939,7 @@
     for (let t = 0; t <= 4; t++) {
       const val = (maxV * t) / 4;
       const y = yOf(val);
-      const lbl = val >= 1e7 ? `₹${(val / 1e7).toFixed(1)}Cr` : val >= 1e5 ? `₹${(val / 1e5).toFixed(0)}L` : fmtINR(val);
+      const lbl = fmtAxisCompact(val);
       grid += `<line x1="${padL}" y1="${y}" x2="${w - padR}" y2="${y}" stroke="rgba(255,255,255,0.07)" />`;
       grid += `<text x="${padL - 7}" y="${y + 3}" text-anchor="end" font-family="JetBrains Mono, monospace" font-size="8.5" fill="#76889d">${lbl}</text>`;
     }
@@ -1798,8 +1980,8 @@
     btn.addEventListener("click", () => {
       const p = JSON.parse(btn.dataset.goalPreset);
       $("#gpName").value = p.name;
-      $("#gpTarget").value = p.target;
-      $("#gpCorpus").value = p.corpus;
+      setInputINR("#gpTarget", p.target);
+      setInputINR("#gpCorpus", p.corpus);
       $("#gpYears").value = p.years; $("#gpYearsVal").textContent = `${p.years} yrs`;
       $("#gpRate").value = p.rate; $("#gpRateVal").textContent = `${Number(p.rate).toFixed(1)}%`;
       $("#gpAdjustInfl").checked = p.infl;
@@ -1810,94 +1992,111 @@
 
   $("#goalForm")?.addEventListener("submit", (e) => { e.preventDefault(); runGoalPlan(); });
 
+  function renderGoalResult(data) {
+    if (!data) return;
+    state.lastGoalResponse = data;
+    const b = data.scenarios.base;
+    const scList = [data.scenarios.conservative, data.scenarios.base, data.scenarios.optimistic];
+    $("#goalResult").innerHTML = `
+      <div class="goal-hero">
+        <div>
+          <div class="muted small" style="text-transform:uppercase;letter-spacing:0.08em;font-weight:700">Required Monthly SIP (Base @ ${b.annual_return_pct}%)</div>
+          <div class="goal-sip-big">${b.already_funded ? "Already Funded!" : `${fmtINR(b.required_monthly_sip_inr)}/mo`}</div>
+          <div class="muted small mono" style="margin-top:4px">
+            Target${data.adjust_for_inflation ? ` (inflation-adjusted @ ${data.inflation_pct}%)` : ""}: <strong>${fmtINR(data.inflation_adjusted_target_inr)}</strong> · Or lumpsum today: ${fmtINR(b.required_lumpsum_inr)}
+          </div>
+        </div>
+        <span class="badge ${riskBadgeClass(data.recommended_risk)}" style="padding:6px 12px">Suggested: ${esc(data.recommended_risk)}</span>
+      </div>
+
+      <div class="scenario-grid">
+        ${scList.map((sc) => `
+          <div class="scenario-card ${sc.label === "Base" ? "base" : ""}">
+            <div class="sc-lbl">${esc(sc.label)} · ${sc.annual_return_pct}% p.a.</div>
+            <div class="sc-sip">${sc.already_funded ? `${curSymbol()}0/mo` : `${fmtINR(sc.required_monthly_sip_inr)}/mo`}</div>
+            <div class="sc-sub">Invested: ${fmtINR(sc.total_invested_inr)}</div>
+            <div class="sc-sub cagr-pos">Est. Gain: +${fmtINR(sc.estimated_gain_inr)}</div>
+          </div>`).join("")}
+      </div>
+
+      <div style="background:var(--surface-sub);border:1px solid var(--border);border-radius:14px;padding:14px;margin-bottom:14px">
+        <div class="bt-legend" style="margin-bottom:6px">
+          <span class="bt-leg-item"><span class="bt-swatch" style="background:#00e5a0"></span>Projected Corpus</span>
+          <span class="bt-leg-item"><span class="bt-swatch" style="background:#38bdf8"></span>Total Invested</span>
+          <span class="bt-leg-item"><span class="bt-swatch" style="background:#f5c56b"></span>Target Milestone</span>
+        </div>
+        ${renderGoalChartSVG(data.yearly_projection)}
+      </div>
+
+      <div style="display:flex;gap:8px;flex-wrap:wrap">
+        <button type="button" class="btn-primary btn-sm" id="goalToPortfolioBtn">Build Portfolio for This Goal →</button>
+        <button type="button" class="btn-ghost btn-sm" id="goalSaveBtn">★ Save Goal</button>
+        <button type="button" class="btn-ghost btn-sm" id="goalToSearchBtn">Search Matching Funds →</button>
+      </div>
+      <div class="disclaimer-bar" style="margin-top:14px">${esc(localizeCurrencyText(data.disclaimer))}</div>`;
+
+    $("#goalSaveBtn")?.addEventListener("click", async () => {
+      try {
+        await api("/api/goals", {
+          method: "POST",
+          body: JSON.stringify({
+            goal_name: data.goal_name,
+            target_amount_inr: data.nominal_target_inr,
+            current_corpus_inr: data.current_corpus_inr,
+            years: data.years,
+            expected_return_pct: data.base_return_pct,
+            inflation_pct: data.inflation_pct,
+            adjust_for_inflation: data.adjust_for_inflation,
+          }),
+        });
+        toast(`Saved goal "${data.goal_name}"`);
+        loadSavedGoals();
+      } catch (err) { toast(`Save error: ${err.message}`); }
+    });
+
+    $("#goalToPortfolioBtn")?.addEventListener("click", () => {
+      setInputINR("#pfBudget", data.suggested_portfolio_budget_inr);
+      $("#pfRisk").value = data.recommended_risk;
+      $("#pfTenure").value = data.suggested_tenure_months;
+      switchView("portfolio");
+      toast(`Pre-filled Portfolio Builder for "${data.goal_name}"`);
+    });
+    $("#goalToSearchBtn")?.addEventListener("click", () => {
+      switchView("search");
+      $("#queryInput").value = data.suggested_query;
+      state.overrides = {};
+      runSearch(data.suggested_query);
+    });
+  }
+
   async function runGoalPlan() {
+    const targetInr = getInputINR("#gpTarget");
+    const corpusInr = Math.max(0, getInputINR("#gpCorpus"));
+    if (!Number.isFinite(targetInr) || targetInr < 1000) {
+      toast(`Minimum target amount is ${fmtINR(1000)}.`);
+      return;
+    }
+    const goalName = $("#gpName").value.trim() || "Financial Goal";
+    const btn = $("#goalForm button[type='submit']");
+    if (btn) { btn.disabled = true; btn.textContent = "Calculating…"; }
     try {
       const data = await api("/api/goal/plan", {
         method: "POST",
         body: JSON.stringify({
-          goal_name: $("#gpName").value.trim(),
-          target_amount_inr: Number($("#gpTarget").value),
-          current_corpus_inr: Number($("#gpCorpus").value) || 0,
+          goal_name: goalName,
+          target_amount_inr: targetInr,
+          current_corpus_inr: corpusInr,
           years: Number($("#gpYears").value),
           expected_return_pct: Number($("#gpRate").value),
           inflation_pct: Number($("#gpInfl").value),
           adjust_for_inflation: $("#gpAdjustInfl").checked,
         }),
       });
-      const b = data.scenarios.base;
-      const scList = [data.scenarios.conservative, data.scenarios.base, data.scenarios.optimistic];
-      $("#goalResult").innerHTML = `
-        <div class="goal-hero">
-          <div>
-            <div class="muted small" style="text-transform:uppercase;letter-spacing:0.08em;font-weight:700">Required Monthly SIP (Base @ ${b.annual_return_pct}%)</div>
-            <div class="goal-sip-big">${b.already_funded ? "Already Funded!" : `${fmtINR(b.required_monthly_sip_inr)}/mo`}</div>
-            <div class="muted small mono" style="margin-top:4px">
-              Target${data.adjust_for_inflation ? ` (inflation-adjusted @ ${data.inflation_pct}%)` : ""}: <strong>${fmtINR(data.inflation_adjusted_target_inr)}</strong> · Or lumpsum today: ${fmtINR(b.required_lumpsum_inr)}
-            </div>
-          </div>
-          <span class="badge ${riskBadgeClass(data.recommended_risk)}" style="padding:6px 12px">Suggested: ${esc(data.recommended_risk)}</span>
-        </div>
-
-        <div class="scenario-grid">
-          ${scList.map((sc) => `
-            <div class="scenario-card ${sc.label === "Base" ? "base" : ""}">
-              <div class="sc-lbl">${esc(sc.label)} · ${sc.annual_return_pct}% p.a.</div>
-              <div class="sc-sip">${sc.already_funded ? "₹0/mo" : `${fmtINR(sc.required_monthly_sip_inr)}/mo`}</div>
-              <div class="sc-sub">Invested: ${fmtINR(sc.total_invested_inr)}</div>
-              <div class="sc-sub cagr-pos">Est. Gain: +${fmtINR(sc.estimated_gain_inr)}</div>
-            </div>`).join("")}
-        </div>
-
-        <div style="background:var(--surface-sub);border:1px solid var(--border);border-radius:14px;padding:14px;margin-bottom:14px">
-          <div class="bt-legend" style="margin-bottom:6px">
-            <span class="bt-leg-item"><span class="bt-swatch" style="background:#00e5a0"></span>Projected Corpus</span>
-            <span class="bt-leg-item"><span class="bt-swatch" style="background:#38bdf8"></span>Total Invested</span>
-            <span class="bt-leg-item"><span class="bt-swatch" style="background:#f5c56b"></span>Target Milestone</span>
-          </div>
-          ${renderGoalChartSVG(data.yearly_projection)}
-        </div>
-
-        <div style="display:flex;gap:8px;flex-wrap:wrap">
-          <button type="button" class="btn-primary btn-sm" id="goalToPortfolioBtn">Build Portfolio for This Goal →</button>
-          <button type="button" class="btn-ghost btn-sm" id="goalSaveBtn">★ Save Goal</button>
-          <button type="button" class="btn-ghost btn-sm" id="goalToSearchBtn">Search Matching Funds →</button>
-        </div>
-        <div class="disclaimer-bar" style="margin-top:14px">${esc(data.disclaimer)}</div>`;
-
-      $("#goalSaveBtn")?.addEventListener("click", async () => {
-        try {
-          await api("/api/goals", {
-            method: "POST",
-            body: JSON.stringify({
-              goal_name: data.goal_name,
-              target_amount_inr: data.nominal_target_inr,
-              current_corpus_inr: data.current_corpus_inr,
-              years: data.years,
-              expected_return_pct: data.base_return_pct,
-              inflation_pct: data.inflation_pct,
-              adjust_for_inflation: data.adjust_for_inflation,
-            }),
-          });
-          toast(`Saved goal "${data.goal_name}"`);
-          loadSavedGoals();
-        } catch (err) { toast(`Save error: ${err.message}`); }
-      });
-
-      $("#goalToPortfolioBtn")?.addEventListener("click", () => {
-        $("#pfBudget").value = data.suggested_portfolio_budget_inr;
-        $("#pfRisk").value = data.recommended_risk;
-        $("#pfTenure").value = data.suggested_tenure_months;
-        switchView("portfolio");
-        toast(`Pre-filled Portfolio Builder for "${data.goal_name}"`);
-      });
-      $("#goalToSearchBtn")?.addEventListener("click", () => {
-        switchView("search");
-        $("#queryInput").value = data.suggested_query;
-        state.overrides = {};
-        runSearch(data.suggested_query);
-      });
+      renderGoalResult(data);
     } catch (err) {
       toast(`Goal error: ${err.message}`);
+    } finally {
+      if (btn) { btn.disabled = false; btn.textContent = "Calculate Goal Plan"; }
     }
   }
 
@@ -1907,6 +2106,7 @@
     if (!box) return;
     try {
       const data = await api("/api/goals");
+      box.dataset.loaded = "1";
       if (!data.items?.length) {
         box.innerHTML = `<p class="muted small">No saved goals yet. Calculate a goal above and click <strong>★ Save Goal</strong>.</p>`;
         return;
@@ -2023,7 +2223,7 @@
     for (let i = 0; i <= 4; i++) {
       const val = minV + ((maxV - minV) * i) / 4;
       const y = yOf(val);
-      const lbl = isDrawdown ? `${val.toFixed(0)}%` : fmtINR(val);
+      const lbl = isDrawdown ? `${val.toFixed(0)}%` : fmtAxisCompact(val);
       grid += `<line x1="${padL}" y1="${y}" x2="${w - padR}" y2="${y}" stroke="rgba(255,255,255,0.07)" />`;
       grid += `<text x="${padL - 7}" y="${y + 3}" text-anchor="end" font-family="JetBrains Mono, monospace" font-size="8.5" fill="#76889d">${lbl}</text>`;
     }
@@ -2068,8 +2268,62 @@
       <div class="muted small" style="margin-top:8px">Green (&lt;0.35) = strong diversification · Amber (0.35–0.70) = moderate · Red (&gt;0.70) = high overlap</div>`;
   }
 
+  function renderBacktestResult(data) {
+    const out = $("#backtestResult");
+    if (!out || !data) return;
+    state.lastBacktestResponse = data;
+    out.innerHTML = `
+      <div class="card">
+        <div class="panel-header">
+          <h3>Growth of ${fmtINR(data.initial_amount_inr)} (${esc(data.start_date)} → ${esc(data.end_date)})</h3>
+          <span class="meta-chip">${data.trading_days} aligned trading days · vs ${esc(data.benchmark_symbol)}</span>
+        </div>
+        ${renderMultiLineSVG(data.dates, data.growth_series, { isDrawdown: false, h: 270 })}
+      </div>
+
+      <div class="card table-card">
+        <div class="table-scroll">
+          <table class="data-table compact">
+            <thead><tr><th>Instrument</th><th>Final Value</th><th>Total Ret</th><th>CAGR</th><th>Vol</th><th>Sharpe</th><th>Max DD</th><th>Beta</th><th>Alpha</th><th>Corr</th></tr></thead>
+            <tbody>
+              ${data.metrics.map((m) => `
+                <tr style="${m.is_portfolio ? "background:rgba(0,229,160,0.06)" : ""}">
+                  <td><strong>${esc(m.name.split(" - ")[0])}</strong> ${m.is_benchmark ? '<span class="badge badge-neutral">Bench</span>' : m.is_portfolio ? '<span class="badge badge-ok">Blend</span>' : ""}</td>
+                  <td class="mono"><strong>${fmtINR(m.final_value_inr)}</strong></td>
+                  <td class="mono ${m.total_return_pct >= 0 ? "cagr-pos" : "cagr-neg"}">${fmtPct(m.total_return_pct, true)}</td>
+                  <td class="mono ${m.cagr_pct >= 0 ? "cagr-pos" : "cagr-neg"}">${fmtPct(m.cagr_pct, true)}</td>
+                  <td class="mono">${fmtPct(m.volatility_pct)}</td>
+                  <td class="mono">${m.sharpe_ratio.toFixed(2)}</td>
+                  <td class="mono cagr-neg">-${m.max_drawdown_pct.toFixed(2)}%</td>
+                  <td class="mono">${m.beta.toFixed(2)}</td>
+                  <td class="mono ${m.alpha_pct >= 0 ? "cagr-pos" : "cagr-neg"}">${fmtPct(m.alpha_pct, true)}</td>
+                  <td class="mono">${m.correlation_to_benchmark != null ? m.correlation_to_benchmark.toFixed(2) : "—"}</td>
+                </tr>`).join("")}
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      <div class="two-col equal">
+        <div class="card">
+          <h3>Underwater Drawdown Curve</h3>
+          ${renderMultiLineSVG(data.dates, data.drawdown_series, { isDrawdown: true, h: 210 })}
+        </div>
+        <div class="card">
+          <h3>Pairwise Correlation Matrix</h3>
+          ${renderCorrHeatmap(data.correlation_matrix)}
+        </div>
+      </div>
+      <div class="disclaimer-bar">${esc(localizeCurrencyText(data.disclaimer))}</div>`;
+  }
+
   async function runBacktest() {
     if (!state.btIds.length) return toast("Select at least 1 live instrument.");
+    const amountInr = getInputINR("#btAmount") || 100000;
+    if (!Number.isFinite(amountInr) || amountInr < 1000) {
+      toast(`Minimum backtest amount is ${fmtINR(1000)}.`);
+      return;
+    }
     const btn = $("#btRunBtn");
     const out = $("#backtestResult");
     btn.disabled = true; btn.textContent = "Backtesting…";
@@ -2081,53 +2335,11 @@
           opportunity_ids: state.btIds,
           benchmark_symbol: $("#btBenchmark").value,
           period: state.btPeriod,
-          initial_amount_inr: Number($("#btAmount").value) || 100000,
+          initial_amount_inr: amountInr,
           risk_free_rate_pct: Number($("#btRf").value) || 6.5,
         }),
       });
-      out.innerHTML = `
-        <div class="card">
-          <div class="panel-header">
-            <h3>Growth of ${fmtINR(data.initial_amount_inr)} (${esc(data.start_date)} → ${esc(data.end_date)})</h3>
-            <span class="meta-chip">${data.trading_days} aligned trading days · vs ${esc(data.benchmark_symbol)}</span>
-          </div>
-          ${renderMultiLineSVG(data.dates, data.growth_series, { isDrawdown: false, h: 270 })}
-        </div>
-
-        <div class="card table-card">
-          <div class="table-scroll">
-            <table class="data-table compact">
-              <thead><tr><th>Instrument</th><th>Final Value</th><th>Total Ret</th><th>CAGR</th><th>Vol</th><th>Sharpe</th><th>Max DD</th><th>Beta</th><th>Alpha</th><th>Corr</th></tr></thead>
-              <tbody>
-                ${data.metrics.map((m) => `
-                  <tr style="${m.is_portfolio ? "background:rgba(0,229,160,0.06)" : ""}">
-                    <td><strong>${esc(m.name.split(" - ")[0])}</strong> ${m.is_benchmark ? '<span class="badge badge-neutral">Bench</span>' : m.is_portfolio ? '<span class="badge badge-ok">Blend</span>' : ""}</td>
-                    <td class="mono"><strong>${fmtINR(m.final_value_inr)}</strong></td>
-                    <td class="mono ${m.total_return_pct >= 0 ? "cagr-pos" : "cagr-neg"}">${fmtPct(m.total_return_pct, true)}</td>
-                    <td class="mono ${m.cagr_pct >= 0 ? "cagr-pos" : "cagr-neg"}">${fmtPct(m.cagr_pct, true)}</td>
-                    <td class="mono">${fmtPct(m.volatility_pct)}</td>
-                    <td class="mono">${m.sharpe_ratio.toFixed(2)}</td>
-                    <td class="mono cagr-neg">-${m.max_drawdown_pct.toFixed(2)}%</td>
-                    <td class="mono">${m.beta.toFixed(2)}</td>
-                    <td class="mono ${m.alpha_pct >= 0 ? "cagr-pos" : "cagr-neg"}">${fmtPct(m.alpha_pct, true)}</td>
-                    <td class="mono">${m.correlation_to_benchmark != null ? m.correlation_to_benchmark.toFixed(2) : "—"}</td>
-                  </tr>`).join("")}
-              </tbody>
-            </table>
-          </div>
-        </div>
-
-        <div class="two-col equal">
-          <div class="card">
-            <h3>Underwater Drawdown Curve</h3>
-            ${renderMultiLineSVG(data.dates, data.drawdown_series, { isDrawdown: true, h: 210 })}
-          </div>
-          <div class="card">
-            <h3>Pairwise Correlation Matrix</h3>
-            ${renderCorrHeatmap(data.correlation_matrix)}
-          </div>
-        </div>
-        <div class="disclaimer-bar">${esc(data.disclaimer)}</div>`;
+      renderBacktestResult(data);
     } catch (err) {
       out.innerHTML = `<div class="alert alert-danger"><h4>Backtest Error</h4><p style="margin:0;font-size:0.86rem">${esc(err.message)}</p></div>`;
     } finally {
@@ -2136,31 +2348,68 @@
   }
 
   // ================= RISK PROFILER =================
-  $("#profilerForm").addEventListener("submit", async (e) => {
-    e.preventDefault();
-    const p = await api("/api/risk-profile", {
-      method: "POST",
-      body: JSON.stringify({
-        horizon: Number($("#rpHorizon").value), loss_tolerance: Number($("#rpLoss").value),
-        experience: Number($("#rpExp").value), income_stability: Number($("#rpIncome").value),
-        return_goal: Number($("#rpGoal").value), budget_inr: Number($("#rpBudget").value),
-      }),
-    });
-    $("#profilerResult").innerHTML = `
+  function renderProfilerResult(p) {
+    const out = $("#profilerResult");
+    if (!out || !p) return;
+    state.lastProfilerResponse = p;
+    const displayQuery = localizeCurrencyText(p.suggested_query);
+    out.innerHTML = `
       <div class="panel-header"><h3>${esc(p.persona)}</h3><span class="badge ${riskBadgeClass(p.risk_preference)}" style="padding:5px 12px">${esc(p.risk_preference)}</span></div>
       <div class="bar-track" style="height:10px;margin:14px 0"><div class="bar-fill" style="width:${(p.score / p.max_score) * 100}%"></div></div>
-      <p class="small muted mono">Suitability Score: ${p.score} / ${p.max_score} · Horizon: ${esc(p.suggested_horizon)}</p>
+      <p class="small muted mono">Suitability Score: ${p.score} / ${p.max_score} · Horizon: ${esc(p.suggested_horizon)} · Budget: ${fmtINR(p.suggested_budget_inr)}</p>
       <p style="color:var(--text-secondary)">${esc(p.description)}</p>
       <div style="background:var(--surface-sub);border:1px solid var(--border);border-radius:14px;padding:16px;margin-top:14px">
         <div class="muted small">Recommended Live Query</div>
-        <p style="margin:6px 0 14px;font-weight:600">"${esc(p.suggested_query)}"</p>
+        <p style="margin:6px 0 14px;font-weight:600">"${esc(displayQuery)}"</p>
         <div style="display:flex;gap:8px;flex-wrap:wrap">
-          <button class="btn-primary btn-sm" id="launchProfilerSearch">Search Live Funds →</button>
-          <button class="btn-ghost btn-sm" id="launchProfilerPortfolio">Open Portfolio Builder →</button>
+          <button type="button" class="btn-primary btn-sm" id="launchProfilerSearch">Search Live Funds →</button>
+          <button type="button" class="btn-ghost btn-sm" id="launchProfilerPortfolio">Open Portfolio Builder →</button>
         </div>
       </div>`;
-    $("#launchProfilerSearch").addEventListener("click", () => { switchView("search"); $("#queryInput").value = p.suggested_query; state.overrides = {}; runSearch(p.suggested_query); });
-    $("#launchProfilerPortfolio").addEventListener("click", () => { $("#pfBudget").value = p.suggested_budget_inr; $("#pfRisk").value = p.risk_preference; switchView("portfolio"); });
+    $("#launchProfilerSearch")?.addEventListener("click", () => {
+      switchView("search");
+      $("#queryInput").value = p.suggested_query;
+      state.overrides = {};
+      runSearch(p.suggested_query);
+    });
+    $("#launchProfilerPortfolio")?.addEventListener("click", () => {
+      setInputINR("#pfBudget", p.suggested_budget_inr);
+      $("#pfRisk").value = p.risk_preference;
+      switchView("portfolio");
+    });
+  }
+
+  $("#profilerForm").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const out = $("#profilerResult");
+    const btn = $("#rpSubmitBtn") || $("#profilerForm button[type='submit']");
+    const budgetInr = Math.round(getInputINR("#rpBudget"));
+    if (!Number.isFinite(budgetInr) || budgetInr < 1000) {
+      toast(`Minimum budget is ${fmtINR(1000)}.`);
+      out.innerHTML = `<div class="alert alert-warn"><h4>Check Budget Amount</h4><p style="margin:0;font-size:0.86rem">Please enter at least ${fmtINR(1000)} to calculate your risk profile.</p></div>`;
+      return;
+    }
+    if (btn) { btn.disabled = true; btn.textContent = "Calculating…"; }
+    try {
+      const p = await api("/api/risk-profile", {
+        method: "POST",
+        body: JSON.stringify({
+          horizon: Number($("#rpHorizon").value) || 3,
+          loss_tolerance: Number($("#rpLoss").value) || 3,
+          experience: Number($("#rpExp").value) || 3,
+          income_stability: Number($("#rpIncome").value) || 3,
+          return_goal: Number($("#rpGoal").value) || 3,
+          budget_inr: budgetInr,
+        }),
+      });
+      renderProfilerResult(p);
+      out.scrollIntoView({ behavior: "smooth", block: "nearest" });
+    } catch (err) {
+      out.innerHTML = `<div class="alert alert-danger"><h4>Risk Profile Error</h4><p style="margin:0;font-size:0.86rem">${esc(err.message)}</p></div>`;
+      toast(`Risk profile error: ${err.message}`);
+    } finally {
+      if (btn) { btn.disabled = false; btn.textContent = "Calculate My Risk Profile"; }
+    }
   });
 
   // ================= PDF & DOC UPLOAD =================
@@ -2390,7 +2639,7 @@
     for (let t = 0; t <= 3; t++) {
       const val = (maxV * t) / 3;
       const y = yOf(val);
-      const lbl = val >= 1e7 ? `₹${(val / 1e7).toFixed(1)}Cr` : val >= 1e5 ? `₹${(val / 1e5).toFixed(0)}L` : fmtINR(val);
+      const lbl = fmtAxisCompact(val);
       grid += `<line x1="${padL}" y1="${y}" x2="${w - padR}" y2="${y}" stroke="currentColor" stroke-opacity="0.1" />`;
       grid += `<text x="${padL - 6}" y="${y + 3}" text-anchor="end" font-family="JetBrains Mono, monospace" font-size="8.5" fill="currentColor" opacity="0.65">${lbl}</text>`;
     }
@@ -2400,7 +2649,7 @@
   function updateStepUpSip() {
     const out = $("#stepUpResult");
     if (!out) return;
-    const baseSip = Math.max(500, Number($("#suMonthly")?.value) || 10000);
+    const baseSip = Math.max(100, getInputINR("#suMonthly") || 10000);
     const stepPct = Math.max(0, Math.min(25, Number($("#suStep")?.value) || 0));
     const annRate = Math.max(1, Math.min(30, Number($("#suRate")?.value) || 12));
     const years = Math.max(1, Math.min(35, Number($("#suYears")?.value) || 15));
