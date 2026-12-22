@@ -855,6 +855,23 @@
     }
   }
 
+  function fmtLocalSyncTime(isoStr) {
+    if (!isoStr) return "Not synced yet";
+    const norm = /(?:Z|[+-]\d{2}:\d{2})$/i.test(isoStr) ? isoStr : `${isoStr}Z`;
+    const dt = new Date(norm);
+    if (Number.isNaN(dt.getTime())) return String(isoStr).replace("T", " ").slice(0, 16) + " UTC";
+    return dt
+      .toLocaleString("en-IN", {
+        day: "2-digit",
+        month: "short",
+        hour: "2-digit",
+        minute: "2-digit",
+        hour12: true,
+        timeZoneName: "short",
+      })
+      .replace("GMT+5:30", "IST");
+  }
+
   let coldStartTimer = null;
   let coldStartTries = 0;
   async function refreshHealth() {
@@ -877,7 +894,7 @@
       }
       const metaEl = $("#topCatalogMeta");
       if (metaEl) metaEl.textContent = `${h.catalog_size} live · ${h.providers} providers`;
-      const syncShort = h.last_synced_at ? h.last_synced_at.replace("T", " ").slice(0, 16) + " UTC" : "Not synced yet";
+      const syncShort = fmtLocalSyncTime(h.last_synced_at);
       if (h.catalog_size === 0 && coldStartTries < 15) {
         coldStartTries += 1;
         $("#healthStatus").textContent = "Syncing live feeds…";
